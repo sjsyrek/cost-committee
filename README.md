@@ -73,7 +73,7 @@ Cards follow the marketplace's [card standard](https://github.com/sjsyrek/claude
 - **Mode:** measured (billing and usage exports, plus code and IaC)
 - **Period:** 2026-11
 - **Sources:** AWS CUR 2.0 (1 file), usage CSV (`twilio`, mapped from its API export), query log, traffic
-- **Permissions:** reads the repo and the exports folder; writes only the workspace and the report; runs `ledger.py` and `map_usage.py`; GETs 2 AWS pricing pages; no credentials, no live API calls
+- **Permissions:** reads the repo and the exports folder; writes only the workspace and the report; runs `ledger.py` and `map_usage.py`; downloads the AWS price list for `AmazonRDS` in `us-east-1`; no credentials, no live API calls
 - **Not measurable:** RDS instance size set in `infra/prod.tfvars` (never opened); please state it
 - **Roster:** 5 seats
 - **Budget:** ~550k tokens, ~12 min
@@ -107,7 +107,7 @@ Set with `claude plugin configure cost-committee` (or `/plugin` → manage).
 ## Permissions and privacy
 
 - **Read-only.** It never changes infrastructure, billing settings, code or your exports. It recommends.
-- **Files only.** No credentials, no cloud CLIs, no live provider APIs. The only network use is fetching public pricing pages, listed on the plan card before you approve.
+- **Files only.** No credentials, no cloud CLIs, no live provider APIs. The only network use is fetching public prices from a fixed list of sources ([`pricing-sources.md`](skills/cost-committee/references/pricing-sources.md)): the AWS Price List files and the Anthropic, OpenAI, Twilio and Google Maps Platform pricing pages. The plan card names each fetch before you approve.
 - **Seats can't write or run anything.** They have Read, Grep and Glob. Only the Comptroller runs `ledger.py` and `map_usage.py`.
 - **Never opened:** `.env`, `*.tfstate`, `*.tfvars`, `.npmrc`, `.pypirc`, cloud and registry credentials.
 - **Scrubbed at load:** names, emails, phone numbers and card data are dropped; account IDs and seat users are hashed; routes become templates and SQL becomes literal-free fingerprints.
@@ -130,6 +130,8 @@ Set with `claude plugin configure cost-committee` (or `/plugin` → manage).
 - **Mapped usage rates are averages.** For a tiered SKU, replace `rate` with the marginal tier rate before loading.
 - **One period per run.** No backtesting and no tracking of realised savings yet.
 - **List prices.** Step-down savings use a dated snapshot of public list prices, applied to your billed cost. Check it against your contract.
+- **Few pricing sources.** Prices come only from AWS, Anthropic, OpenAI, Twilio (US) and Google Maps Platform. Stripe's pricing page changes with the visitor's location, so it isn't used. Any other provider is priced only from your bill, and in estimate mode it is listed as not measurable. OpenAI's page doesn't name its currency; the snapshot records USD as an assumption.
+- **Large AWS price files.** A step-down on EC2 downloads the region's EC2 price list, about 300 MB for `us-east-1`, into the workspace.
 
 ## Disclaimer
 
