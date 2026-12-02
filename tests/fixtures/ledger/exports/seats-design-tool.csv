@@ -1,0 +1,5 @@
+product,plan,name,email,phone,last_active,price,currency
+design-tool,pro,Alice Example,alice@example.com,+1 415 555 0101,2026-11-28,15,USD
+design-tool,pro,Bob Example,bob@example.com,+1 415 555 0102,2026-07-01,15,USD
+design-tool,pro,Carol Example,carol@example.com,,2026-06-15,15,USD
+design-tool,pro,Dan Example,dan@example.com,,,15,USD

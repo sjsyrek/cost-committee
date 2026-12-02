@@ -1,0 +1,5 @@
+route,requests,period
+/orders/123,500,2026-11
+/orders/456,1500,2026-11
+/checkout,1000,2026-11
+/checkout,999,2026-10
