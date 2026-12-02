@@ -8,11 +8,53 @@ cost-committee reads files only. The user drops exports into one folder; nothing
 |---|---|---|
 | Cloud bill | AWS CUR 2.0 CSV, read natively | compute, data-and-storage, code-efficiency |
 | Every other paid provider | The usage CSV below | metered-apis |
-| Seat list | CSV, names hashed at load | saas-seats (the lens runs only when this is supplied) |
+| Seat list | CSV; names and phone numbers dropped, the user (email or ID) hashed at load | saas-seats (the lens runs only when this is supplied) |
 | Performance evidence (optional) | APM, trace or query-log export, reduced to operation, count, duration and route template; queries become fingerprints | Turns a code-efficiency share from *estimated* into *allocated* |
 | Traffic | Request counts for the period | Cost per request or per user |
 
 Recon never opens `.env`, `*.tfstate`, `*.tfvars`, `.npmrc`, `.pypirc` or registry credentials.
+
+## Loading (`ledger.py load`)
+
+The user puts every export in one folder. A file's kind comes from the first part of its path that starts with `cur`, `usage`, `seats`, `perf` or `traffic` (a folder name or a file-name prefix such as `usage-twilio.csv`). Files are `.csv` or `.csv.gz`; anything else is listed as ignored, and hidden files and folders are never read. Each file has a row cap and a byte cap (`--max-rows`, `--max-bytes`); exceeding one, or a rejected header, fails the load and rolls it back. Rows outside the period are *skipped*, malformed rows *rejected*, and both are counted per file with a reason.
+
+Each loader keeps only these columns; everything else in the file is dropped, including billing tags.
+
+| Kind | Columns read | Stored as |
+|---|---|---|
+| `cur` | `bill_billing_period_start_date`, `line_item_line_item_type`, `line_item_product_code`, `line_item_usage_type`, `line_item_resource_id`, `line_item_usage_account_id`, `line_item_usage_amount`, `line_item_unblended_rate`, `line_item_unblended_cost`, `line_item_currency_code`, `pricing_unit`, `product_instance_type`, `reservation_effective_cost`, `reservation_unused_amortized_upfront_fee_for_billing_period`, `reservation_unused_recurring_fee`, `reservation_reservation_a_r_n` | `cost_lines`; account ID hashed, resource reduced to its last ARN segment |
+| `usage` | exactly the eight usage-CSV columns | `usage` and `cost_lines` |
+| `seats` | `product`, `plan`, `last_active` (YYYY-MM-DD, blank = never), `price`, `currency`, and `email` or `user_id` (hashed) | `seats` and one `cost_lines` row per seat |
+| `perf` | `operation`, `count`, `duration_ms` (mean per call), `route`, `statement` | `perf`; route becomes a template, statement a fingerprint |
+| `traffic` | `route`, `requests`, optional `period` | `traffic`; route becomes a template |
+
+**Money basis.** `cost` is amortised and pre-tax in the bill currency. CUR line types become charge types: `Usage` → `usage` (unblended cost), `DiscountedUsage` → `reserved` (`reservation_effective_cost`), `RIFee` → `ri_fee` (unused amortised upfront plus unused recurring fee), `Tax` → `tax`, `Credit` → `credit`, `Refund` → `refund`, `Fee` → `fee`, discounts → `discount`. RI upfront fees are skipped because they are already amortised into the lines above; Savings Plan lines are skipped (out of v0.1). Usage-CSV rows with negative cost are `credit`. The load prints one subtotal per currency (`pre_tax`, `tax`, `by_charge_type`); currencies are never added.
+
+**Scrubbing.** Account IDs and seat users are salted SHA-256 hashes (16 hex characters, consistent within one load). Names, phone numbers and card data are never read. Emails and long digit runs left in free text (operation, plan, product, route) are replaced by `[email]` and `[number]`. Route templates drop the query string and replace numeric, hex or UUID-like and email segments with `:id` (`/orders/123?ref=…` → `/orders/:id`). SQL fingerprints drop comments and replace string, numeric and hex literals with `?`, collapsing `IN (?, ?, …)` to `IN (?)`.
+
+**Seats.** `days_inactive` counts from `last_active` to the first day after the period. A seat never used has `never_active = 1` and `days_inactive = 99999`, so a `days_inactive >= 90` query includes it.
+
+## Line IDs
+
+Claims cite billed lines by the IDs `load` assigns. Characters outside `A-Z a-z 0-9 : _ . -` become `-`; an ID over 128 characters is cut and ends in a 16-character hash.
+
+| Source | Line ID | Example |
+|---|---|---|
+| CUR | `cur:<product_code>:<usage_type>[/<resource>]`, with the charge type in place of an empty usage type; `<resource>` is the last `:` or `/` segment of the resource ID | `cur:AmazonRDS:USE1-InstanceUsage:db.r6g.xlarge/orders-primary` |
+| Usage CSV | `usage:<provider>:<period>:<sku>` | `usage:twilio:2026-11:sms-outbound-us` |
+| Seat list | `seats:<product>:<period>` | `seats:design-tool:2026-11` |
+
+Rows sharing an ID form one line: a resource's credits net against its usage, and tiered rows of one SKU add up. A line's **cost** is the sum of its non-tax rows; its **quantity** and **SKU** come from its usage rows (`product_instance_type` when present, else the usage type); its **marginal rate** is the lowest non-zero usage rate, the last tier reached under volume pricing.
+
+## Tables
+
+| Table | Columns |
+|---|---|
+| `cost_lines` | `line_id`, `source`, `provider`, `product`, `usage_type`, `sku`, `resource`, `account`, `period`, `charge_type`, `unit`, `quantity`, `rate`, `cost`, `currency` |
+| `usage` | `line_id`, `provider`, `period`, `sku`, `unit`, `quantity`, `rate`, `cost`, `currency` |
+| `perf` | `operation`, `route`, `fingerprint`, `count`, `duration_ms` |
+| `traffic` | `route`, `period`, `requests` |
+| `seats` | `line_id`, `product`, `plan`, `user`, `last_active`, `period`, `days_inactive`, `never_active`, `price`, `currency` |
 
 ## Usage CSV (`schemas/usage-csv.schema.json`, version 1)
 
@@ -48,6 +90,8 @@ A seat asks for a number by writing one JSON file under `queries/` and citing it
 - **Measures:** `count`, or `sum`, `avg`, `min` and `max` over a column.
 - **Filters:** up to 8, with `=`, `!=`, `<`, `<=`, `>`, `>=`, `in` (a list) and `prefix` (a string).
 - **Shape:** up to 3 `group_by` columns, `order` by value, `limit` up to 1000 rows.
+- **Currency:** a `sum`, `avg`, `min` or `max` of a money column (`cost`, `rate`, `price`) that spans currencies is refused; filter `currency` or group by it. A one-currency result names its currency.
+- **Result:** `{"value": …}` with no `group_by`, otherwise `{"rows": [...]}`. Claim inputs (driver, denominator, units, seats, headroom) must be one number.
 
 ## Claims (`schemas/claim.schema.json`, version 1)
 
@@ -63,3 +107,64 @@ A claim says what to compute, never the result. It has no money fields: `ledger.
   - `allocated` needs an `allocation` with `share_source: measured` (a driver query over performance evidence).
   - Any assumed number (an assumed share or reduction fraction) makes the claim `estimated` and requires a written `assumption`.
 - **`commitment`** (reserved instance, prepaid credit, minimum spend, annual term): below it the saving is $0 now and deferred to `renewal_date`.
+
+## How `ledger.py` prices a claim
+
+Every query a claim references must also be listed in `queries`, and every listed query must run.
+
+- **Share.** No `allocation`: the whole line (1). `assumed`: `assumed_share`. `measured`: driver ÷ denominator, where both queries read the same column of the same table, that table is `perf` or `traffic`, and the result is between 0 and 1. A measured share makes the claim *allocated*; any assumed number makes it *estimated*.
+- **metered** (`metered_reduction`): units removed × the line's marginal rate. Units come from `units_removed_query` (one line item only) or `reduction_fraction` × share × the line's quantity.
+- **provisioned** (`step_down`): line cost × (1 − target price ÷ current price), both from the pricing snapshot, so the billed rate and its discounts carry through. It needs a headroom query that returns a number; otherwise, and for `none`, the saving is "performance only", 0.
+- **per_seat** (`seat_removal`): seats from `seats_query` × the line's cost per seat.
+- **Caps and checks.** Each line's saving is capped at that line's cost. Across all claims in one run, a line whose explicit shares add up to more than 100% rejects every claim allocating it.
+- **Commitments.** `saving_now` is 0 and the saving moves to `saving_deferred`, from `renewal_date`.
+- **Totals.** Per currency, *verified* (measured, derived, allocated) and *estimated* savings, now and deferred, never added together.
+
+## Pricing snapshot (`pricing/1`)
+
+Only the Comptroller fetches prices, from fixed URLs, into one JSON file passed with `--pricing`. Every SKU carries its own date and source.
+
+```json
+{
+  "schema_version": "pricing/1",
+  "prices": {
+    "db.r6g.xlarge": { "price": 0.48, "unit": "hour", "currency": "USD", "date": "2026-11-30", "source": "https://aws.amazon.com/rds/postgresql/pricing/" },
+    "db.r6g.large":  { "price": 0.24, "unit": "hour", "currency": "USD", "date": "2026-11-30", "source": "https://aws.amazon.com/rds/postgresql/pricing/" }
+  }
+}
+```
+
+`price` is positive, `currency` an ISO 4217 code, `date` YYYY-MM-DD, `source` an `https://` URL. A step-down needs the line's current SKU and the target in the line's currency and the same unit, with the target cheaper.
+
+## Attribution map (`attribution/1`)
+
+Reconciliation compares billed pre-tax cost with the cost attributed to components. The Comptroller writes the map from recon; an entry is an exact line ID or a prefix ending in `*`, and a line belongs to the first component that matches.
+
+```json
+{
+  "schema_version": "attribution/1",
+  "components": {
+    "orders-api": ["cur:AmazonRDS:*", "usage:maps:*"],
+    "messaging": ["usage:twilio:2026-11:sms-outbound-us"]
+  }
+}
+```
+
+Without a map, `verify` attributes the line items of the claims it did not reject.
+
+## CLI
+
+Every command prints one JSON document on stdout and exits 1 on an error (`{"error": "..."}`) or a failed load. `query`, `allocate` and `verify` open the db read-only.
+
+```text
+ledger.py load EXPORTS --db LEDGER.db [--period YYYY-MM] [--max-rows N] [--max-bytes N]
+ledger.py query QUERY.json --db LEDGER.db
+ledger.py allocate CLAIM.json... --db LEDGER.db [--workspace DIR] [--pricing SNAPSHOT.json]
+ledger.py verify CLAIM.json... --db LEDGER.db [--workspace DIR] [--pricing SNAPSHOT.json]
+                 [--reported ALLOCATE.json] [--attribution MAP.json] [--gap-pct 5] [--gap-abs 1000]
+```
+
+- `--period` defaults to the last full calendar month; caps default to 2,000,000 rows and 1 GiB per file.
+- `--workspace` is the folder holding `queries/` (default: the current directory).
+- `allocate` prints, per claim, `status`, `evidence_class`, `currency`, `current_cost`, `share`, `attributed_cost`, `saving_now`, `saving_deferred`, `deferred_from`, `note` and the `inputs` used (query results, line figures, units, seats, snapshot prices, capped lines), then `totals`.
+- `verify` adds a `verdict` per claim: *rejected* (with the reason), *corrected* (the declared evidence class, or a figure in `--reported`, differs from the recomputed one; the recomputed figures stand) or *accepted*. Rejected claims are listed and left out of `totals`. `reconciliation` gives, per currency, `billed`, `attributed`, `gap`, `threshold` = min(`--gap-pct` of the bill, `--gap-abs`), `flagged`, `by_component` and the ten largest unattributed lines. The gap is always printed.
