@@ -107,7 +107,7 @@ Set with `claude plugin configure cost-committee` (or `/plugin` → manage).
 ## Permissions and privacy
 
 - **Read-only.** It never changes infrastructure, billing settings, code or your exports. It recommends.
-- **Files only.** No credentials, no cloud CLIs, no live provider APIs. The only network use is fetching public prices from a fixed list of sources ([`pricing-sources.md`](skills/cost-committee/references/pricing-sources.md)): the AWS Price List files and the Anthropic, OpenAI, Twilio and Google Maps Platform pricing pages. The plan card names each fetch before you approve.
+- **Files only.** No credentials, no cloud CLIs, no live provider APIs. The only network use is fetching public prices from a fixed list of sources ([`pricing-sources.md`](skills/cost-committee/references/pricing-sources.md)): the AWS Price List files and the Anthropic, OpenAI, Twilio and Google Maps Platform pricing pages. The plan card names each fetch before you approve. Put your own `pricing/1` snapshot (contract or billed rates) in the exports folder as `pricing.json` and only the prices it lacks are fetched.
 - **Seats can't write or run anything.** They have Read, Grep and Glob. Only the Comptroller runs `ledger.py` and `map_usage.py`.
 - **Never opened:** `.env`, `*.tfstate`, `*.tfvars`, `.npmrc`, `.pypirc`, cloud and registry credentials.
 - **Scrubbed at load:** names, emails, phone numbers and card data are dropped; account IDs and seat users are hashed; routes become templates and SQL becomes literal-free fingerprints.
