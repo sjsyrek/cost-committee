@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """cost-committee ledger: load exports into sqlite, run query/1 files, allocate and verify claim/1 files.
 
+Also prices estimate/1 assumptions into usage CSVs for estimate mode.
+
 Stdlib only, Python 3.9+. Every command prints one JSON document on stdout. ledger.py never parses
 source code and never makes a network call; see skills/cost-committee/references/data-sources.md.
 """
@@ -24,7 +26,7 @@ from typing import IO, Any, Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from ledger_checks import check_attribution, check_claim, check_pricing, check_query
+from ledger_checks import check_attribution, check_claim, check_estimate, check_pricing, check_query
 
 csv.field_size_limit(1 << 20)
 
@@ -48,7 +50,8 @@ TABLES = {
         " price:REAL currency"
     ),
 }
-KINDS = ("cur", "usage", "seats", "perf", "traffic", "utilisation")
+KINDS = ("cur", "usage", "estimate", "seats", "perf", "traffic", "utilisation")
+LEVELS = ("low", "high")
 METRICS = ("cpu", "memory", "connections")
 USAGE_COLUMNS = ("provider", "period", "sku", "unit", "quantity", "rate", "cost", "currency")
 REQUIRED = {
@@ -59,6 +62,7 @@ REQUIRED = {
         )
     ),
     "usage": USAGE_COLUMNS,
+    "estimate": USAGE_COLUMNS,
     "seats": ("product", "price", "currency"),
     "perf": ("operation", "count"),
     "traffic": ("route", "requests"),
@@ -204,7 +208,7 @@ class Loader:
         }
         return [("cost_lines", record)]
 
-    def usage(self, row: dict[str, str]) -> list[tuple[str, dict[str, Any]]]:
+    def usage(self, row: dict[str, str], source: str = "usage") -> list[tuple[str, dict[str, Any]]]:
         record: dict[str, Any] = {
             "provider": self.text(row, "provider", r"[a-z0-9][a-z0-9-]{0,63}"),
             "period": self.text(row, "period", PERIOD.pattern),
@@ -217,10 +221,14 @@ class Loader:
         }
         if record["period"] != self.period:
             raise Skip("outside period")
-        record["line_id"] = line_id("usage", record["provider"], record["period"], record["sku"])
+        record["line_id"] = line_id(source, record["provider"], record["period"], record["sku"])
         charge = "credit" if record["cost"] < 0 else "usage"
-        line = {**record, "source": "usage", "charge_type": charge, "product": None, "usage_type": None}
+        line = {**record, "source": source, "charge_type": charge, "product": None, "usage_type": None}
         return [("usage", record), ("cost_lines", {**line, "resource": None, "account": None})]
+
+    def estimate(self, row: dict[str, str]) -> list[tuple[str, dict[str, Any]]]:
+        """A usage CSV written by `ledger.py estimate`: same columns, but every line is estimated."""
+        return self.usage(row, source="estimate")
 
     def seats(self, row: dict[str, str]) -> list[tuple[str, dict[str, Any]]]:
         product = redact(self.text(row, "product"))
@@ -304,7 +312,7 @@ def open_text(path: Path) -> IO[str]:
 
 def check_header(kind: str, header: list[str]) -> None:
     missing = [c for c in REQUIRED[kind] if c not in header]
-    if kind == "usage":
+    if kind in ("usage", "estimate"):
         unknown = [c for c in header if c not in USAGE_COLUMNS]
         if unknown or len(header) != len(set(header)):
             raise LoadError(f"unknown column: {', '.join(unknown) or 'duplicate column'}")
@@ -358,6 +366,11 @@ def period_totals(con: sqlite3.Connection) -> dict[str, Any]:
             entry["by_charge_type"][charge] = money(cost)
     for entry in totals.values():
         entry["pre_tax"], entry["tax"] = money(entry["pre_tax"]), money(entry["tax"])
+    for currency, cost in con.execute(
+        "SELECT currency, SUM(cost) FROM cost_lines WHERE source = 'estimate' AND charge_type != 'tax'"
+        " GROUP BY currency"
+    ):
+        totals[currency]["estimated_pre_tax"] = money(cost)
     return totals
 
 
@@ -457,14 +470,15 @@ def fetch_line(con: sqlite3.Connection, lid: str) -> dict[str, Any]:
     rows = con.execute(
         f"SELECT currency, SUM(cost), SUM(CASE WHEN {USAGE_CHARGES} THEN quantity END),"
         f" MIN(CASE WHEN {USAGE_CHARGES} AND rate > 0 THEN rate END),"
-        f" MAX(CASE WHEN {USAGE_CHARGES} THEN sku END)"
+        f" MAX(CASE WHEN {USAGE_CHARGES} THEN sku END), MAX(source)"
         " FROM cost_lines WHERE line_id = ? AND charge_type != 'tax' GROUP BY currency",
         [lid],
     ).fetchall()
     if len(rows) != 1:
         raise ClaimError(f"unknown line item {lid}" if not rows else f"line item {lid} spans currencies")
-    currency, cost, quantity, rate, sku = rows[0]
-    return {"currency": currency, "cost": cost, "quantity": quantity or 0.0, "rate": rate, "sku": sku}
+    currency, cost, quantity, rate, sku, source = rows[0]
+    line = {"currency": currency, "cost": cost, "quantity": quantity or 0.0, "rate": rate, "sku": sku}
+    return line | {"source": source}
 
 
 def number_from(values: dict[str, Any], path: str) -> float:
@@ -594,6 +608,7 @@ def price_claim(con: sqlite3.Connection, claim: Any, workspace: Path, pricing: A
         except ValueError:
             raise ClaimError(f"impossible renewal_date {commitment['renewal_date']}") from None
     assumed = allocation.get("share_source") == "assumed" or "reduction_fraction" in saving
+    assumed = assumed or any(line["source"] == "estimate" for line in lines.values())
     declared = claim["evidence_class"]
     measured = allocation.get("share_source") == "measured"
     evidence = "estimated" if assumed or declared == "estimated" else "allocated" if measured else declared
@@ -719,13 +734,15 @@ def reconcile(
     """Attributed vs billed pre-tax cost per currency; a gap above min(pct of bill, absolute) is flagged."""
     used: set[str] = set()
     report: dict[str, Any] = {}
-    for lid, currency, cost in con.execute(
-        "SELECT line_id, currency, SUM(cost) FROM cost_lines WHERE charge_type != 'tax'"
+    for lid, currency, cost, source in con.execute(
+        "SELECT line_id, currency, SUM(cost), MAX(source) FROM cost_lines WHERE charge_type != 'tax'"
         " GROUP BY line_id, currency ORDER BY SUM(cost) DESC, line_id"
     ):
         entry = report.setdefault(currency, {"billed": 0.0, "attributed": 0.0, "by_component": Counter()})
         entry.setdefault("unattributed", [])
         entry["billed"] += cost
+        if source == "estimate":
+            entry["estimated_billed"] = entry.get("estimated_billed", 0.0) + cost
         owner = owner_of(lid, components)
         if owner is None:
             entry["unattributed"].append({"line_id": lid, "cost": money(cost)})
@@ -746,6 +763,8 @@ def reconcile(
             "gap": money(gap),
         }
         entry |= {"threshold": money(threshold), "flagged": abs(gap) > threshold}
+        if "estimated_billed" in entry:
+            entry["estimated_billed"] = money(entry["estimated_billed"])
     unmatched = [p for patterns in components.values() for p in patterns if p not in used]
     return report, unmatched
 
@@ -813,6 +832,77 @@ def cmd_load(args: argparse.Namespace) -> tuple[int, Any]:
     return (0 if ok else 1), result
 
 
+def number_text(value: float) -> str:
+    """A CSV number load accepts: 40000, 0.0083, 332 (12 significant digits, no float noise)."""
+    return f"{value:.12g}"
+
+
+def cmd_estimate(args: argparse.Namespace) -> tuple[int, Any]:
+    """Price estimate/1 assumptions from the snapshot into <out>/low and <out>/high, one usage CSV each."""
+    document = read_json(args.assumptions)
+    errors = check_estimate(document)
+    if errors:
+        raise LedgerError("invalid estimate: " + "; ".join(errors[:5]))
+    prices = load_pricing(args.pricing)["prices"]
+    problems = []
+    for item in document["items"]:
+        entry = prices.get(item["sku"])
+        if entry is None:
+            problems.append(f"no snapshot price for {item['sku']}")
+        elif entry["unit"] != item["unit"]:
+            problems.append(f"{item['sku']} is priced per {entry['unit']}, not per {item['unit']}")
+    if problems:
+        raise LedgerError("; ".join(problems))
+    levels: dict[str, Any] = {}
+    for level in LEVELS:
+        folder: Path = args.out / level
+        folder.mkdir(parents=True, exist_ok=True)
+        totals: Counter[str] = Counter()
+        with (folder / "estimate-usage.csv").open("w", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, fieldnames=USAGE_COLUMNS, lineterminator="\n")
+            writer.writeheader()
+            for item in document["items"]:
+                entry, quantity = prices[item["sku"]], item["quantity"][level]
+                cost = quantity * entry["price"]
+                totals[entry["currency"]] += cost
+                writer.writerow(
+                    {
+                        "provider": item["provider"],
+                        "period": document["period"],
+                        "sku": item["sku"],
+                        "unit": item["unit"],
+                        "quantity": number_text(quantity),
+                        "rate": number_text(entry["price"]),
+                        "cost": number_text(cost),
+                        "currency": entry["currency"],
+                    }
+                )
+        files = ["estimate-usage.csv"]
+        if document.get("traffic"):
+            with (folder / "traffic.csv").open("w", newline="", encoding="utf-8") as handle:
+                writer = csv.DictWriter(handle, fieldnames=("route", "requests"), lineterminator="\n")
+                writer.writeheader()
+                for route in document["traffic"]:
+                    writer.writerow(
+                        {"route": route["route"], "requests": number_text(route["requests"][level])}
+                    )
+            files.append("traffic.csv")
+        levels[level] = {
+            "folder": str(folder),
+            "files": files,
+            "totals": {currency: money(cost) for currency, cost in sorted(totals.items())},
+        }
+    stated = [{k: i[k] for k in ("provider", "sku", "assumption")} for i in document["items"]]
+    stated += [{k: r[k] for k in ("route", "assumption")} for r in document.get("traffic", [])]
+    return 0, {
+        "evidence_class": "estimated",
+        "period": document["period"],
+        "levels": levels,
+        "assumptions": stated,
+        "pricing": {i["sku"]: prices[i["sku"]] for i in document["items"]},
+    }
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
@@ -843,8 +933,20 @@ def main(argv: list[str]) -> int:
     verify.add_argument(
         "--gap-abs", type=float, default=1000.0, help="... or above this amount, whichever is lower"
     )
+    estimate = commands.add_parser(
+        "estimate", help="price estimate/1 assumptions into low and high usage CSVs"
+    )
+    estimate.add_argument("assumptions", type=Path)
+    estimate.add_argument("--pricing", type=Path, required=True, help="dated pricing/1 snapshot")
+    estimate.add_argument("--out", type=Path, required=True, help="folder for the low/ and high/ exports")
     args = parser.parse_args(argv)
-    commands_by_name = {"load": cmd_load, "query": cmd_query, "allocate": cmd_allocate, "verify": cmd_verify}
+    commands_by_name = {
+        "load": cmd_load,
+        "query": cmd_query,
+        "allocate": cmd_allocate,
+        "verify": cmd_verify,
+        "estimate": cmd_estimate,
+    }
     try:
         code, result = commands_by_name[args.command](args)
     except LedgerError as error:

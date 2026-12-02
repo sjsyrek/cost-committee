@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import ledger  # noqa: E402
 
-__all__ = ["EXPORTS", "FIXTURES", "WORKSPACE", "ledger", "load_fixture_db", "run"]
+__all__ = ["EXPORTS", "FIXTURES", "ROOT", "WORKSPACE", "ledger", "load_fixture_db", "run"]
 
 FIXTURES = ROOT / "tests" / "fixtures" / "ledger"
 EXPORTS = FIXTURES / "exports"
