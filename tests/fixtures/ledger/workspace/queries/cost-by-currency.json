@@ -1,0 +1,1 @@
+{"schema_version": "query/1", "table": "cost_lines", "measure": {"fn": "sum", "column": "cost"}, "group_by": ["currency"], "order": "value_desc"}

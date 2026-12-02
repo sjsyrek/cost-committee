@@ -4,31 +4,16 @@ from __future__ import annotations
 
 import contextlib
 import gzip
-import io
 import json
 import shutil
 import sqlite3
-import sys
 import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "scripts"))
-
-import ledger  # noqa: E402
-
-FIXTURES = ROOT / "tests" / "fixtures" / "ledger"
-EXPORTS = FIXTURES / "exports"
-
-
-def run(*argv: str) -> tuple[int, Any]:
-    out = io.StringIO()
-    with contextlib.redirect_stdout(out):
-        code = ledger.main(list(argv))
-    return code, json.loads(out.getvalue())
+from ledger_support import EXPORTS, FIXTURES, ledger, run
 
 
 def dump(db: Path) -> str:

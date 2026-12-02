@@ -1,0 +1,1 @@
+{"schema_version": "query/1", "table": "cost_lines", "measure": {"fn": "sum", "column": "cost"}, "where": [{"column": "line_id", "op": "in", "value": ["cur:AmazonEC2:USE1-BoxUsage:m5.large/i-0abc123", "x' OR 1=1 --"]}]}

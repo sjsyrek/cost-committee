@@ -1,0 +1,1 @@
+{"schema_version": "query/1", "table": "traffic", "measure": {"fn": "sum", "column": "requests"}, "where": [{"column": "route", "op": "=", "value": "/orders/:id"}]}

@@ -3,3 +3,4 @@ db.query,/orders/123,4000,2.5,SELECT * FROM order_lines WHERE order_id = 123 AND
 db.query,/orders/456?ref=bob@example.com,2000,2.5,"SELECT * FROM order_lines WHERE order_id = 456 AND sku IN ('x', 'y')",bob@example.com,web-2
 db.query,/admin/reports,4000,10,SELECT count(*) FROM orders WHERE created_at > '2026-11-01' /* bob@example.com */,,web-1
 http.client,/checkout,100,300,,,web-3
+sms.send,/login/resend,9642,120,,,web-2

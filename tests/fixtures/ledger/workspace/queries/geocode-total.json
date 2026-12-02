@@ -1,0 +1,1 @@
+{"schema_version": "query/1", "table": "usage", "measure": {"fn": "sum", "column": "quantity"}, "where": [{"column": "sku", "op": "=", "value": "geocode"}]}

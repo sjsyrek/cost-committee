@@ -1,0 +1,1 @@
+{"schema_version": "query/1", "table": "perf", "measure": {"fn": "sum", "column": "count"}, "group_by": ["route"], "order": "value_desc", "limit": 2}

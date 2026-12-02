@@ -22,6 +22,10 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import IO, Any, Callable
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from ledger_checks import check_query
+
 csv.field_size_limit(1 << 20)
 
 
@@ -70,9 +74,14 @@ CUR_CHARGE_TYPES = {
     "EdpDiscount": "discount",
     "PrivateRateDiscount": "discount",
 }
+MONEY_COLUMNS = {"cost_lines": ("cost", "rate"), "usage": ("cost", "rate"), "seats": ("price",)}
 NEVER_ACTIVE_DAYS = 99999
 NUMBER = re.compile(r"-?\d+(\.\d+)?([eE][-+]?\d+)?")
 PERIOD = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
+
+
+class LedgerError(Exception):
+    """Printed as {"error": ...} with exit code 1."""
 
 
 class Skip(Exception):
@@ -329,6 +338,76 @@ def period_totals(con: sqlite3.Connection) -> dict[str, Any]:
     return totals
 
 
+def read_json(path: Path, limit: int = 1 << 20) -> Any:
+    try:
+        with path.open("rb") as handle:
+            raw = handle.read(limit + 1)
+        if len(raw) > limit:
+            raise LedgerError(f"{path}: larger than {limit} bytes")
+        return json.loads(raw)
+    except (OSError, ValueError) as error:
+        raise LedgerError(f"{path}: {error}") from None
+
+
+def connect(db: Path) -> sqlite3.Connection:
+    """Read-only: query, allocate and verify never change the ledger."""
+    if not db.is_file():
+        raise LedgerError(f"no ledger db at {db}; run load first")
+    return sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True)
+
+
+def run_query(con: sqlite3.Connection, query: Any) -> dict[str, Any]:
+    """Run a query/1 document. Identifiers come only from TABLES; every value is a parameter."""
+    errors = check_query(query)
+    if errors:
+        raise LedgerError("invalid query: " + "; ".join(errors))
+    table, measure = query["table"], query["measure"]
+    where, groups = query.get("where", []), query.get("group_by", [])
+    named = [measure.get("column"), *(w["column"] for w in where), *groups]
+    unknown = [c for c in named if c is not None and c not in TABLES[table]]
+    if unknown:
+        raise LedgerError(f"unknown column for {table}: {', '.join(unknown)}")
+    clauses, params = [], []
+    for condition in where:
+        column, op, value = f'"{condition["column"]}"', condition["op"], condition["value"]
+        if op == "in":
+            clauses.append(f"{column} IN ({', '.join('?' * len(value))})")
+            params.extend(value)
+        elif op == "prefix":
+            clauses.append(f"substr({column}, 1, ?) = ?")
+            params.extend([len(value), value])
+        else:
+            clauses.append(f"{column} {op} ?")
+            params.append(value)
+    filters = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+    result: dict[str, Any] = {}
+    if measure.get("column") in MONEY_COLUMNS.get(table, ()) and "currency" not in groups:
+        currencies = [r[0] for r in con.execute(f"SELECT DISTINCT currency FROM {table}{filters}", params)]
+        if len(currencies) > 1:
+            raise LedgerError(
+                f"{measure['column']} mixes currencies {currencies}; filter or group by currency"
+            )
+        result["currency"] = currencies[0] if currencies else None
+    quoted = ", ".join(f'"{g}"' for g in groups)
+    expr = f'{measure["fn"].upper()}("{measure["column"]}")' if "column" in measure else "COUNT(*)"
+    sql = f"SELECT {quoted + ', ' if groups else ''}{expr} AS value FROM {table}{filters}"
+    sql += f" GROUP BY {quoted}" if groups else ""
+    sql += {"value_asc": " ORDER BY value ASC", "value_desc": " ORDER BY value DESC"}.get(
+        query.get("order"), ""
+    )
+    cursor = con.execute(sql + " LIMIT ?", [*params, query.get("limit", 1000)])
+    names = [d[0] for d in cursor.description]
+    rows = [{n: round(v, 6) if isinstance(v, float) else v for n, v in zip(names, row)} for row in cursor]
+    if groups:
+        return {"rows": rows, **result}
+    return {"value": rows[0]["value"] if rows else None, **result}
+
+
+def cmd_query(args: argparse.Namespace) -> tuple[int, Any]:
+    with contextlib.closing(connect(args.db)) as con:
+        return 0, run_query(con, read_json(args.query))
+
+
 def cmd_load(args: argparse.Namespace) -> tuple[int, Any]:
     folder: Path = args.exports
     if not folder.is_dir():
@@ -367,8 +446,14 @@ def main(argv: list[str]) -> int:
     load.add_argument("--period", type=period_arg, default=default_period(date.today()))
     load.add_argument("--max-rows", type=int, default=2_000_000, help="per file (default 2,000,000)")
     load.add_argument("--max-bytes", type=int, default=1 << 30, help="per file on disk (default 1 GiB)")
+    query = commands.add_parser("query", help="run one query/1 JSON file")
+    query.add_argument("query", type=Path)
+    query.add_argument("--db", type=Path, required=True)
     args = parser.parse_args(argv)
-    code, result = {"load": cmd_load}[args.command](args)
+    try:
+        code, result = {"load": cmd_load, "query": cmd_query}[args.command](args)
+    except LedgerError as error:
+        code, result = 1, {"error": str(error)}
     json.dump(result, sys.stdout, indent=2, default=dict)
     sys.stdout.write("\n")
     return code
