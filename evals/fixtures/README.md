@@ -32,6 +32,7 @@ Every figure comes from these rules, in exact decimals, so the truth needs no to
 | Reserved instance | `reservation_effective_cost` = 720 × 0.12 | reports m5.xlarge 86.40 |
 | RDS instance | 720 × price of the smallest size whose vCPUs ≥ DB busy seconds ÷ period seconds × 8 (peak factor) ÷ 0.5 (target utilisation); busy seconds = Σ queries × mean ms from the query log | db.r6g.xlarge 345.60 (2.28 vCPU needed) |
 | DB utilisation | CPU p95 = peak vCPUs in use (busy seconds ÷ period seconds × 8) ÷ instance vCPUs; max = p95 × 1.6 | 28.5% p95, 45.6% max on the xlarge |
+| DB memory, connections | A fixed working set: 62% p95 and 68% max memory, 35% and 48% connections on a db.r6g.large, halved per size up (r6g memory and RDS's default max connections scale with vCPUs) | 31% and 34% memory, 17.5% and 24% connections on the xlarge, so the large fits |
 | RDS storage | 200 GB-Mo × 0.115 | 23.00 |
 | S3 | 500 GB-Mo × 0.023 | 11.50 |
 | CloudWatch Logs | ingest GB × 0.50, stored GB-Mo × 0.03; stored = monthly GB × retention months | app-debug 100.00 + 72.00 (200 GB × 12 months); app-info 30.00 + 1.80 |

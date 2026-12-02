@@ -6,6 +6,7 @@ The ledger has to reproduce truth.json exactly from the exports alone, so the ev
 from __future__ import annotations
 
 import contextlib
+import csv
 import io
 import json
 import sqlite3
@@ -217,6 +218,17 @@ class ReferenceClaimsTest(unittest.TestCase):
         self.assertLessEqual(cpu_p95("i-0c0c00000report1"), 5)
         self.assertGreaterEqual(cpu_p95("i-0a11ce0000000api"), 80)
         self.assertLess(cpu_p95("orders-primary") * 2, 70)
+
+    def test_the_database_step_down_fits_memory_and_connections(self) -> None:
+        """r6g memory (and RDS's default max connections) halve one size down, so the planted step-down
+        needs memory and connections max at or below 40% on the xlarge: 80% on the large."""
+        rows = list(csv.DictReader((self.workspace / "exports" / "utilisation-2026-11.csv").open()))
+        for metric in ("memory", "connections"):
+            with self.subTest(metric):
+                row = next(
+                    r for r in rows if r["resource"].endswith("orders-primary") and r["metric"] == metric
+                )
+                self.assertLessEqual(float(row["max"]) * 2, 80, row)
 
     def test_decoys_save_nothing_or_are_rejected(self) -> None:
         results = self.ledger("allocate")["by_id"]

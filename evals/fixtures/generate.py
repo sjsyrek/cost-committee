@@ -153,6 +153,13 @@ def db_peak_vcpus(table: tuple[Route, ...], skip: frozenset[str] = frozenset()) 
     return busy / PERIOD_SECONDS * PEAK_FACTOR
 
 
+def per_size(on_large: tuple[str, str], vcpus: int) -> tuple[str, str]:
+    """A fixed working set as p95 and max percent of a db.r6g size: r6g memory (and RDS's default max
+    connections) scale with vCPUs, so the same load reads half as high one size up."""
+    p95, peak = on_large
+    return num(Decimal(p95) * 2 / vcpus), num(Decimal(peak) * 2 / vcpus)
+
+
 def db_size(table: tuple[Route, ...], skip: frozenset[str] = frozenset()) -> tuple[str, int, Decimal]:
     """The smallest size whose vCPUs cover peak use at the target utilisation."""
     needed = db_peak_vcpus(table, skip) / TARGET_UTILISATION
@@ -471,8 +478,8 @@ def build(variant: str) -> Fixture:
         *([("i-0b0b000000batch1", "cpu", "2", "3.5")] if not clean else []),
         ("i-0c0c00000report1", "cpu", "3", "6"),
         (database, "cpu", num(db_p95), num(db_max)),
-        (database, "memory", "62", "68"),
-        (database, "connections", "35", "48"),
+        (database, "memory", *per_size(("62", "68"), vcpus)),
+        (database, "connections", *per_size(("35", "48"), vcpus)),
     ):
         fx.utilisation.append(
             {"resource": resource, "metric": metric, "p95": p95, "max": peak, "period": PERIOD}
