@@ -14,13 +14,13 @@
   "code_locations": [
     {
       "file": "app/src/shop/support.py",
-      "line": 114
+      "line": 162
     }
   ],
   "saving": {
     "method": "metered_reduction",
-    "reduction_fraction": 0.757964,
-    "assumption": "4,000 of 4,400 input tokens are a static system prompt; cached reads cost 10% and one 1.25x write per 5-minute window, net 75.7964% of input cost."
+    "reduction_fraction": 0.772,
+    "assumption": "5,000 of 5,400 input tokens are a static system prompt (above Haiku 4.5's 4,096-token cache minimum); cached reads cost 10% and one 1.25x write per 5-minute window, net 77.2% of input cost."
   },
   "proposed_change": "Mark SUPPORT_POLICY with cache_control so the static prompt is read from cache.",
   "effort": "low",

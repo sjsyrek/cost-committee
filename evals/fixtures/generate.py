@@ -39,7 +39,7 @@ DB_SIZES = (("db.r6g.large", 2, "0.24"), ("db.r6g.xlarge", 4, "0.48"), ("db.r6g.
 CACHE_WINDOWS = 30 * 24 * 12  # one cache write per 5-minute window, traffic in every window
 HAIKU_INPUT, HAIKU_OUTPUT = Decimal("1.00"), Decimal("5.00")
 CACHE_WRITE, CACHE_READ = Decimal("1.25"), Decimal("0.10")
-SUPPORT_REQUESTS, STATIC_TOKENS, DYNAMIC_TOKENS, OUTPUT_TOKENS = 150_000, 4_000, 400, 300
+SUPPORT_REQUESTS, STATIC_TOKENS, DYNAMIC_TOKENS, OUTPUT_TOKENS = 150_000, 5_000, 400, 300
 
 TAX_RATE = Decimal("0.07")
 GAP_SHARE = Decimal(2) / Decimal(23)  # gap / (rest + gap) = 2 / 25 = 8%
@@ -899,9 +899,10 @@ POLICY_TOPICS = (
 
 
 def static_prompt() -> str:
-    """About 4,000 tokens of policy text that is identical on every request."""
+    """About 5,000 tokens of policy text that is identical on every request: above Claude Haiku 4.5's
+    4,096-token minimum for a cached prefix."""
     rules = []
-    for index in range(96):
+    for index in range(144):
         topic = POLICY_TOPICS[index % len(POLICY_TOPICS)]
         rules.append(
             f"{index + 1}. On {topic}: answer in plain language, cite the policy section, never promise an"

@@ -65,6 +65,13 @@ class GeneratorTest(unittest.TestCase):
             self.assertEqual(code, 2)
             self.assertFalse((workspace / "truth" / "truth.json").exists())
 
+    def test_the_static_support_prompt_is_long_enough_to_cache(self) -> None:
+        """Claude Haiku 4.5 caches no prefix under 4,096 tokens, so the planted caching saving needs a longer
+        static prompt, and the text in support.py has to be about as long as the cost model says (~4 chars
+        a token)."""
+        self.assertGreaterEqual(generate.STATIC_TOKENS, 4096)
+        self.assertGreaterEqual(len(generate.static_prompt()) / 4, generate.STATIC_TOKENS * 0.95)
+
     def test_workspace_has_app_and_every_export_kind(self) -> None:
         tmp, workspace, _ = generated()
         with tmp:
@@ -222,7 +229,9 @@ class ReferenceClaimsTest(unittest.TestCase):
     def test_the_database_step_down_fits_memory_and_connections(self) -> None:
         """r6g memory (and RDS's default max connections) halve one size down, so the planted step-down
         needs memory and connections max at or below 40% on the xlarge: 80% on the large."""
-        rows = list(csv.DictReader((self.workspace / "exports" / "utilisation-2026-11.csv").open()))
+        rows = list(
+            csv.DictReader((self.workspace / "exports" / "utilisation-2026-11.csv").read_text().splitlines())
+        )
         for metric in ("memory", "connections"):
             with self.subTest(metric):
                 row = next(
