@@ -1,0 +1,71 @@
+{
+  "name": "cost-committee",
+  "version": "0.1.0",
+  "description": "Multi-agent review of what an application costs to run and where it could cost less: usage-billed APIs, compute, data and storage, paid seats, and the cost inefficient code drives up. Estimate mode reads code and IaC; measured mode adds billing and usage exports. Read-only seats, a verifier, and no number without a source. Needs python3.",
+  "author": {
+    "name": "Steven Syrek",
+    "email": "steven.syrek@gmail.com",
+    "url": "https://github.com/sjsyrek"
+  },
+  "homepage": "https://github.com/sjsyrek/cost-committee",
+  "repository": "https://github.com/sjsyrek/cost-committee",
+  "license": "MIT",
+  "keywords": [
+    "cost",
+    "finops",
+    "cloud-cost",
+    "billing",
+    "aws-cur",
+    "performance",
+    "multi-agent",
+    "skill"
+  ],
+  "userConfig": {
+    "report_dir": {
+      "type": "string",
+      "title": "Report directory",
+      "description": "Where reports are written. Must be outside the repository under review and outside ~/.claude; otherwise the default is used.",
+      "default": "~/.local/state/cost-committee/reports/"
+    },
+    "gap_pct": {
+      "type": "number",
+      "title": "Reconciliation gap (percent)",
+      "description": "Flag unattributed spend above this percentage of the bill (the lower of this and the absolute threshold applies). The gap is always printed.",
+      "default": 5,
+      "min": 0,
+      "max": 100
+    },
+    "gap_abs": {
+      "type": "number",
+      "title": "Reconciliation gap (amount)",
+      "description": "Flag unattributed spend above this amount in the bill currency (the lower of this and the percentage threshold applies).",
+      "default": 1000,
+      "min": 0,
+      "max": 1000000000
+    },
+    "analyst_model": {
+      "type": "string",
+      "title": "Analyst seat model",
+      "description": "Model for the five analyst seats. inherit uses the session's model.",
+      "default": "sonnet",
+      "options": [
+        "sonnet",
+        "opus",
+        "haiku",
+        "inherit"
+      ]
+    },
+    "verifier_model": {
+      "type": "string",
+      "title": "Verifier seat model",
+      "description": "Model for the verifier seat, which checks every claim. inherit uses the session's model.",
+      "default": "opus",
+      "options": [
+        "opus",
+        "sonnet",
+        "haiku",
+        "inherit"
+      ]
+    }
+  }
+}
