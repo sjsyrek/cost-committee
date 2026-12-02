@@ -1,0 +1,19 @@
+{
+  "why": "An estimate prices at least one SKU.",
+  "expect": "minItems",
+  "instance": {
+    "schema_version": "estimate/1",
+    "period": "2026-11",
+    "items": [],
+    "traffic": [
+      {
+        "route": "/orders/:id",
+        "requests": {
+          "low": 500000,
+          "high": 2000000
+        },
+        "assumption": "the user's stated range of order page views a month"
+      }
+    ]
+  }
+}

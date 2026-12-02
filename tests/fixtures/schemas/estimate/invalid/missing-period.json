@@ -1,0 +1,39 @@
+{
+  "why": "The period names the month the usage CSVs are for.",
+  "expect": "'period' is a required property",
+  "instance": {
+    "schema_version": "estimate/1",
+    "items": [
+      {
+        "provider": "twilio",
+        "sku": "sms-outbound-us",
+        "unit": "segment",
+        "quantity": {
+          "low": 40000,
+          "high": 160000
+        },
+        "assumption": "2 OTP texts per sign-in, 20,000 to 80,000 sign-ins a month, as the user stated"
+      },
+      {
+        "provider": "aws",
+        "sku": "db.r6g.large",
+        "unit": "hour",
+        "quantity": {
+          "low": 730,
+          "high": 730
+        },
+        "assumption": "one db.r6g.large instance from infra/db.tf:12, running all month"
+      }
+    ],
+    "traffic": [
+      {
+        "route": "/orders/:id",
+        "requests": {
+          "low": 500000,
+          "high": 2000000
+        },
+        "assumption": "the user's stated range of order page views a month"
+      }
+    ]
+  }
+}

@@ -23,7 +23,8 @@ from jsonschema.exceptions import ValidationError
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMAS = ROOT / "schemas"
 FIXTURES = ROOT / "tests" / "fixtures" / "schemas"
-SCHEMA_NAMES = ("claim", "query", "usage-csv")
+SCHEMA_NAMES = ("claim", "query", "usage-csv", "estimate")
+JSON_SCHEMAS = ("claim", "query", "estimate")
 USAGE_NUMBER_COLUMNS = ("quantity", "rate", "cost")
 
 
@@ -75,7 +76,7 @@ class SchemaDocumentsTest(unittest.TestCase):
 
 class JsonFixturesTest(unittest.TestCase):
     def test_valid_fixtures_pass(self) -> None:
-        for name in ("claim", "query"):
+        for name in JSON_SCHEMAS:
             check = validator(name)
             for path in sorted((FIXTURES / name / "valid").glob("*.json")):
                 with self.subTest(fixture=f"{name}/{path.name}"):
@@ -83,7 +84,7 @@ class JsonFixturesTest(unittest.TestCase):
                     self.assertEqual(errors, [])
 
     def test_invalid_fixtures_fail_for_the_named_reason(self) -> None:
-        for name in ("claim", "query"):
+        for name in JSON_SCHEMAS:
             check = validator(name)
             for path in sorted((FIXTURES / name / "invalid").glob("*.json")):
                 case = json.loads(path.read_text())
@@ -132,6 +133,41 @@ class ClaimRulesAreLoadBearingTest(unittest.TestCase):
                 check = Draft202012Validator(mutant)
                 slipped = [i for i in instances if not list(check.iter_errors(i))]
                 self.assertNotEqual(slipped, [], f"removing {label} changes no fixture's outcome")
+
+
+class EstimateRulesAreLoadBearingTest(unittest.TestCase):
+    """Mutation check for estimate/1: every `required` list and every `additionalProperties: false` must be
+    needed by some invalid fixture, so no rule (such as "no price field") can be dropped unnoticed."""
+
+    def mutants(self) -> Iterator[tuple[str, dict[str, Any]]]:
+        schema = load_schema("estimate")
+
+        def walk(node: Any, path: tuple[str, ...]) -> Iterator[tuple[str, ...]]:
+            if isinstance(node, dict):
+                for key, value in node.items():
+                    if key in ("required", "additionalProperties"):
+                        yield (*path, key)
+                    yield from walk(value, (*path, key))
+
+        for keys in walk(schema, ()):
+            mutant = copy.deepcopy(schema)
+            target: Any = mutant
+            for key in keys[:-1]:
+                target = target[key]
+            del target[keys[-1]]
+            yield "/".join(keys), mutant
+
+    def test_every_rule_is_needed_by_some_invalid_fixture(self) -> None:
+        paths = (FIXTURES / "estimate" / "invalid").glob("*.json")
+        instances = [json.loads(p.read_text())["instance"] for p in paths]
+        labels = []
+        for label, mutant in self.mutants():
+            labels.append(label)
+            with self.subTest(rule=label):
+                check = Draft202012Validator(mutant)
+                slipped = [i for i in instances if not list(check.iter_errors(i))]
+                self.assertNotEqual(slipped, [], f"removing {label} changes no fixture's outcome")
+        self.assertEqual(len(labels), 8)
 
 
 class UsageCsvFixturesTest(unittest.TestCase):

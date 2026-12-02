@@ -1,4 +1,4 @@
-"""The stdlib structural checks in scripts/ledger_checks.py mirror claim/1 and query/1.
+"""The stdlib structural checks in scripts/ledger_checks.py mirror claim/1, query/1 and estimate/1.
 
 They reuse the schema contract fixtures: every valid fixture passes and every invalid one fails, so
 ledger.py can refuse a malformed claim or query without the jsonschema package.
@@ -15,7 +15,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from ledger_checks import check_claim, check_pricing, check_query  # noqa: E402
+from ledger_checks import check_claim, check_estimate, check_pricing, check_query  # noqa: E402
 
 FIXTURES = ROOT / "tests" / "fixtures" / "schemas"
 
@@ -71,6 +71,37 @@ class QueryCheckTest(unittest.TestCase):
         self.assertNotEqual(check_query(bad_prefix), [])
         self.assertNotEqual(check_query({**base, "group_by": ["route", "route"]}), [])
         self.assertEqual(check_query({**base, "group_by": ["route"], "order": "value_asc"}), [])
+
+
+class EstimateCheckTest(unittest.TestCase):
+    def test_every_valid_estimate_fixture_passes(self) -> None:
+        for path in sorted((FIXTURES / "estimate" / "valid").glob("*.json")):
+            with self.subTest(fixture=path.name):
+                self.assertEqual(check_estimate(load(path)), [])
+
+    def test_every_invalid_estimate_fixture_fails(self) -> None:
+        for path in sorted((FIXTURES / "estimate" / "invalid").glob("*.json")):
+            case = load(path)
+            with self.subTest(fixture=path.name, why=case["why"]):
+                self.assertNotEqual(check_estimate(case["instance"]), [])
+
+    def test_low_above_high_fails(self) -> None:
+        doc = load(FIXTURES / "estimate" / "valid" / "sms-and-database-with-traffic.json")
+        doc["items"][0]["quantity"] = {"low": 5, "high": 4}
+        self.assertIn("items[0]/quantity: low is above high", " ".join(check_estimate(doc)))
+        doc = load(FIXTURES / "estimate" / "valid" / "sms-and-database-with-traffic.json")
+        doc["traffic"][0]["requests"] = {"low": 5, "high": 4}
+        self.assertIn("traffic[0]/requests: low is above high", " ".join(check_estimate(doc)))
+
+    def test_repeated_provider_and_sku_fails(self) -> None:
+        doc = load(FIXTURES / "estimate" / "valid" / "minimal.json")
+        doc["items"].append(dict(doc["items"][0]))
+        self.assertIn("twilio sms-outbound-us is listed twice", " ".join(check_estimate(doc)))
+
+    def test_boolean_is_not_a_quantity(self) -> None:
+        doc = load(FIXTURES / "estimate" / "valid" / "minimal.json")
+        doc["items"][0]["quantity"]["low"] = True
+        self.assertNotEqual(check_estimate(doc), [])
 
 
 class PricingCheckTest(unittest.TestCase):

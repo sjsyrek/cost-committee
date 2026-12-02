@@ -1,0 +1,16 @@
+{
+  "schema_version": "estimate/1",
+  "period": "2026-11",
+  "items": [
+    {
+      "provider": "twilio",
+      "sku": "sms-outbound-us",
+      "unit": "segment",
+      "quantity": {
+        "low": 40000,
+        "high": 160000
+      },
+      "assumption": "2 OTP texts per sign-in, 20,000 to 80,000 sign-ins a month, as the user stated"
+    }
+  ]
+}

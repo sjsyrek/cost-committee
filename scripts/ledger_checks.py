@@ -1,4 +1,4 @@
-"""Stdlib structural checks mirroring schemas/claim.schema.json and schemas/query.schema.json.
+"""Stdlib structural checks mirroring schemas/claim.schema.json, query.schema.json and estimate.schema.json.
 
 Each check returns a list of error strings; an empty list means the document is well-formed. The
 jsonschema contract tests and tests/test_ledger_checks.py share fixtures, so the two cannot drift.
@@ -26,6 +26,8 @@ METHODS_BY_MODEL = {
 TABLES = ("cost_lines", "usage", "perf", "traffic", "seats", "utilisation")
 OPS = ("=", "!=", "<", "<=", ">", ">=", "in", "prefix")
 LEVELS = ("low", "medium", "high")
+PERIOD = r"\d{4}-(0[1-9]|1[0-2])"
+NO_CONTROL = r"[^\x00-\x1f]+"
 
 
 def is_number(value: Any) -> bool:
@@ -279,4 +281,53 @@ def check_attribution(attribution: Any) -> Errors:
     for name, entries in components.items():
         text(lo=1, hi=200)(name, "attribution/components key", errors)
         patterns(entries, f"attribution/components/{name}", errors)
+    return errors
+
+
+RANGE = obj({"low": number(0, float("inf")), "high": number(0, float("inf"))}, {})
+ESTIMATE_SHAPE = obj(
+    {
+        "schema_version": one_of("estimate/1"),
+        "period": text(PERIOD),
+        "items": array(
+            obj(
+                {
+                    "provider": text(r"[a-z0-9][a-z0-9-]{0,63}"),
+                    "sku": text(NO_CONTROL, lo=1, hi=128),
+                    "unit": text(NO_CONTROL, lo=1, hi=64),
+                    "quantity": RANGE,
+                    "assumption": ASSUMPTION,
+                },
+                {},
+            ),
+            lo=1,
+            hi=500,
+        ),
+    },
+    {
+        "traffic": array(
+            obj({"route": text(NO_CONTROL, lo=1, hi=512), "requests": RANGE, "assumption": ASSUMPTION}, {}),
+            hi=500,
+        )
+    },
+)
+
+
+def check_estimate(estimate: Any) -> Errors:
+    """estimate/1, plus what the schema can't say: low <= high, and each provider and SKU listed once."""
+    errors: Errors = []
+    ESTIMATE_SHAPE(estimate, "estimate", errors)
+    if errors or not isinstance(estimate, dict):
+        return errors
+    seen: set[tuple[str, str]] = set()
+    for index, item in enumerate(estimate["items"]):
+        if item["quantity"]["low"] > item["quantity"]["high"]:
+            errors.append(f"estimate/items[{index}]/quantity: low is above high")
+        key = (item["provider"], item["sku"])
+        if key in seen:
+            errors.append(f"estimate/items[{index}]: {key[0]} {key[1]} is listed twice")
+        seen.add(key)
+    for index, route in enumerate(estimate.get("traffic", [])):
+        if route["requests"]["low"] > route["requests"]["high"]:
+            errors.append(f"estimate/traffic[{index}]/requests: low is above high")
     return errors
