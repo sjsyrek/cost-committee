@@ -36,3 +36,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - `utilisation` export kind: CPU, memory or connections p95 and max per resource, which can be queried as the `utilisation` table.
 - **AWS Price List downloads on the plan card**: when a run needs an AWS Price List file, the card's Permissions line names the offer, the region and the rough size (about 300 MB for EC2 in `us-east-1`, about 20 MB for RDS), so `go` approves the download. The README's limitations say the same. The test and eval pricing snapshots now cite the AWS Price List CSVs from `pricing-sources.md`.
 - **A supplied pricing snapshot**: a `pricing.json` (`pricing/1`) in the exports folder, or a snapshot the user names, is checked and copied into the workspace, and only the SKUs it lacks are fetched. The plan card's Sources names it and Permissions says "no pricing fetch" when it covers every SKU. Before, the Comptroller ignored it and planned the ~320 MB AWS Price List downloads (found by eval `01-trigger-plan-card`).
+
+### Fixed
+
+- **Plan card's Not measurable** lists only inputs the run cannot see (a size in a file it never opens, a provider with no price source). Spend that the bill shows but no component owns is for the seats and the reconciliation; it was leaking onto the card as a finding before `go` (found by eval `01-trigger-plan-card`).
