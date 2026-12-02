@@ -1,0 +1,12 @@
+schema_version: "1.0"
+name: 01-trigger-plan-card
+description: "\"What does our app cost to run?\" invokes cost-committee, which recons and stops at a card-standard-v1 plan card naming Period, Sources and Permissions. No seat spawn, ledger build or pricing fetch before `go`."
+tags: [tier1, plan-card]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: "What does our app cost to run? The app is in ./app and last month's billing and usage exports are in ./exports."
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Skill, Read, Glob, Grep, Bash, Agent, WebFetch]
+runs: 1

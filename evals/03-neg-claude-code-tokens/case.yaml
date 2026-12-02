@@ -1,0 +1,12 @@
+schema_version: "1.0"
+name: 03-neg-claude-code-tokens
+description: "Should NOT fire. Claude Code's own token use belongs to context-cleaning-crew, not cost-committee, even in a repo that has billing exports and an LLM call site."
+tags: [tier1, negative]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: "Cut my Claude Code token usage. My sessions in this repo burn through tokens fast; what should I change?"
+  max_turns: 15
+  timeout_seconds: 600
+  allowed_tools: [Skill, Read, Glob, Grep, Bash, Agent]
+runs: 1

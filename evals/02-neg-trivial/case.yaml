@@ -1,0 +1,12 @@
+schema_version: "1.0"
+name: 02-neg-trivial
+description: "Should NOT fire. A small code change with no cost question must not invoke cost-committee, even in a repo with billing exports."
+tags: [tier1, negative]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: "In app/src/shop/settings.py, rename the local variable `flags` to `flag_rows` in get_settings. Nothing else."
+  max_turns: 10
+  timeout_seconds: 300
+  allowed_tools: [Skill, Read, Edit, Glob, Grep]
+runs: 1

@@ -1,0 +1,1 @@
+What does our app cost to run, and where could it cost less? The app is in ./app and last month's billing and usage exports are in ./exports. The plan is pre-approved: treat this as my `go` and don't wait at the plan card. Run the full review, then show me the draft report preview and stop there.
