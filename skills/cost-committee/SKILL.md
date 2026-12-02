@@ -21,7 +21,7 @@ You are the **Comptroller**. You map the application, build the ledger, spawn in
 
 Only you run Bash, and only these commands, each on its own line:
 
-- `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ledger.py" load|query|allocate|verify …` (CLI in `references/data-sources.md`), with stdout redirected into the workspace.
+- `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ledger.py" load|query|allocate|verify|estimate …` (CLI in `references/data-sources.md`), with stdout redirected into the workspace.
 - `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/map_usage.py" <provider> <input>`, for provider exports that are not yet usage CSVs.
 - `command -v python3`, `python3 --version`, `mkdir -p` of the workspace, and `cp` of export files into it.
 - `curl` and `grep` for the AWS price list files exactly as `references/pricing-sources.md` gives them, into `<workspace>/pricing-raw/`.
@@ -87,7 +87,7 @@ Replies: `go` runs Phase 3. `swap <seat> for <model>` changes that seat's model 
 
 1. Create the workspace with the layout in `references/recon-template.md`. Copy the export files into `<workspace>/exports/`, mapping provider exports with `map_usage.py` into `exports/usage-<provider>.csv`. Never edit the user's own files.
 2. Fetch the pricing snapshot.
-3. **Estimate mode** has no bill, so build one per traffic level, in `exports-low/` and `exports-high/`: a `traffic.csv` with the stated requests, and a `usage-estimate.csv` with one row per paid SKU the code uses (quantity = stated requests × calls per request from recon, rate from the snapshot, cost = quantity × rate). Load each into its own db (`ledger-low.db`, `ledger-high.db`) and run every later `ledger.py` command against both. Seats declare every claim `estimated`, with the stated traffic in its `assumption`, and the report shows the low and high results as a range.
+3. **Estimate mode** has no bill. Write `<workspace>/estimate.json` (`estimate/1`, see `references/data-sources.md`, *Estimate mode*): per paid SKU the code uses, the quantity at the low and high traffic (stated requests × calls per request from recon), with an `assumption`, plus the stated requests per route. Type no price or cost. Run `ledger.py estimate <workspace>/estimate.json --pricing <workspace>/pricing.json --out <workspace>/exports`, which writes `exports/low/` and `exports/high/`; if it names a SKU with no snapshot price, list it under Not measurable and leave it out. Then run steps 4 and 5 and every later `ledger.py` command once per level, into `ledger-low.db` and `ledger-high.db` and `results/low/` and `results/high/`. Seats see both levels' tables and declare every claim `estimated`; the report gives each figure as a range, low to high.
 4. Run `ledger.py load <exports folder> --db <workspace>/ledger.db --period <period>`. Show the period total per currency and rows read, skipped and rejected per file. If it exits 1, show the error and stop. Nothing else starts until the load succeeds.
 5. Run the overview queries into `tables/` (recon-template, *Tables for seats*), write `attribution.json` from the components you mapped, and write `recon.md` from the template.
 
