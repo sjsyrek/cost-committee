@@ -1,0 +1,28 @@
+{
+  "why": "An estimated reduction cannot also cite a measured units query.",
+  "expect": "oneOf",
+  "instance": {
+    "schema_version": "claim/1",
+    "id": "geocode-cache",
+    "seat": "metered-apis",
+    "component": "Address geocoding",
+    "billing_model": "metered",
+    "line_items": [
+      "usage:maps:2026-11:geocode"
+    ],
+    "evidence_class": "estimated",
+    "queries": [
+      "queries/geocode-total.json"
+    ],
+    "saving": {
+      "method": "metered_reduction",
+      "reduction_fraction": 0.4,
+      "assumption": "a",
+      "units_removed_query": "queries/x.json"
+    },
+    "proposed_change": "Cache geocode results by normalised address for 30 days.",
+    "effort": "low",
+    "trade_off": "Moved addresses resolve stale for up to 30 days.",
+    "confidence": "medium"
+  }
+}

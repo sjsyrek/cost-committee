@@ -1,0 +1,19 @@
+{
+  "why": "in takes a list.",
+  "expect": "array",
+  "instance": {
+    "schema_version": "query/1",
+    "table": "cost_lines",
+    "measure": {
+      "fn": "sum",
+      "column": "cost"
+    },
+    "where": [
+      {
+        "column": "sku",
+        "op": "in",
+        "value": "a"
+      }
+    ]
+  }
+}

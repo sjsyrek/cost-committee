@@ -1,0 +1,38 @@
+{
+  "why": "allocated requires a measured share; an assumed share is estimated.",
+  "expect": "measured",
+  "instance": {
+    "schema_version": "claim/1",
+    "id": "status-polling",
+    "seat": "code-efficiency",
+    "component": "job status poller",
+    "billing_model": "provisioned",
+    "line_items": [
+      "cur:ec2:worker-pool"
+    ],
+    "evidence_class": "allocated",
+    "queries": [
+      "queries/worker-pool-cost.json",
+      "queries/worker-pool-requests.json"
+    ],
+    "code_locations": [
+      {
+        "file": "web/src/jobs/poll.ts",
+        "line": 17
+      }
+    ],
+    "allocation": {
+      "share_source": "assumed",
+      "denominator_query": "queries/worker-pool-requests.json",
+      "assumed_share": 0.3,
+      "assumption": "No trace export; 30% of worker requests are status polls, read from the 2s interval and stated traffic."
+    },
+    "saving": {
+      "method": "none"
+    },
+    "proposed_change": "Push job status over the existing websocket instead of polling every 2s.",
+    "effort": "medium",
+    "trade_off": "",
+    "confidence": "low"
+  }
+}

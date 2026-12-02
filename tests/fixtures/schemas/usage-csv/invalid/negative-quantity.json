@@ -1,0 +1,4 @@
+{
+  "why": "Quantities are never negative; credits are negative cost.",
+  "expect": "minimum"
+}

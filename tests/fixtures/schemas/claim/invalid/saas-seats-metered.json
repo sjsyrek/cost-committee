@@ -1,0 +1,30 @@
+{
+  "why": "saas-seats lines are billed per seat.",
+  "expect": "per_seat",
+  "instance": {
+    "schema_version": "claim/1",
+    "id": "design-tool-seats",
+    "seat": "saas-seats",
+    "component": "Design tool",
+    "billing_model": "metered",
+    "line_items": [
+      "seats:design-tool:2026-11"
+    ],
+    "evidence_class": "measured",
+    "queries": [
+      "queries/design-seats-inactive-90d.json"
+    ],
+    "saving": {
+      "method": "seat_removal",
+      "seats_query": "queries/design-seats-inactive-90d.json"
+    },
+    "commitment": {
+      "kind": "annual_term",
+      "renewal_date": "2027-03-01"
+    },
+    "proposed_change": "Remove 12 seats inactive for 90 days at renewal.",
+    "effort": "low",
+    "trade_off": "Re-adding a seat mid-term costs list price.",
+    "confidence": "high"
+  }
+}

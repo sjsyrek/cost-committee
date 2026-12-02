@@ -1,0 +1,22 @@
+{
+  "why": "Comparison ops take one value.",
+  "expect": "not",
+  "instance": {
+    "schema_version": "query/1",
+    "table": "cost_lines",
+    "measure": {
+      "fn": "sum",
+      "column": "cost"
+    },
+    "where": [
+      {
+        "column": "sku",
+        "op": "=",
+        "value": [
+          "a",
+          "b"
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "why": "cost must parse as a number.",
+  "expect": "number"
+}

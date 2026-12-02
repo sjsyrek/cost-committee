@@ -1,0 +1,4 @@
+{
+  "why": "Currencies are ISO 4217 codes.",
+  "expect": "currency"
+}

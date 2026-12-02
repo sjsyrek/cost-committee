@@ -1,0 +1,40 @@
+{
+  "why": "Fewer queries on a provisioned instance save nothing unless it steps down.",
+  "expect": "step_down",
+  "instance": {
+    "schema_version": "claim/1",
+    "id": "orders-n-plus-one",
+    "seat": "code-efficiency",
+    "component": "GET /orders",
+    "billing_model": "provisioned",
+    "line_items": [
+      "cur:db-instance:orders-primary"
+    ],
+    "evidence_class": "allocated",
+    "queries": [
+      "queries/orders-db-cost.json",
+      "queries/orders-queries-per-request.json",
+      "queries/db-queries-total.json",
+      "queries/db-cpu-p95.json"
+    ],
+    "code_locations": [
+      {
+        "file": "app/orders/views.py",
+        "line": 42
+      }
+    ],
+    "allocation": {
+      "share_source": "measured",
+      "driver_query": "queries/orders-queries-per-request.json",
+      "denominator_query": "queries/db-queries-total.json"
+    },
+    "saving": {
+      "method": "metered_reduction",
+      "units_removed_query": "queries/x.json"
+    },
+    "proposed_change": "Prefetch order lines in one query, then drop the instance one size.",
+    "effort": "medium",
+    "trade_off": "Less headroom for traffic spikes after the step-down.",
+    "confidence": "medium"
+  }
+}

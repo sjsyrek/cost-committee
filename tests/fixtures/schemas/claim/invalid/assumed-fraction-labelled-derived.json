@@ -1,0 +1,27 @@
+{
+  "why": "An assumed reduction fraction makes the claim estimated.",
+  "expect": "estimated",
+  "instance": {
+    "schema_version": "claim/1",
+    "id": "geocode-cache",
+    "seat": "metered-apis",
+    "component": "Address geocoding",
+    "billing_model": "metered",
+    "line_items": [
+      "usage:maps:2026-11:geocode"
+    ],
+    "evidence_class": "derived",
+    "queries": [
+      "queries/geocode-total.json"
+    ],
+    "saving": {
+      "method": "metered_reduction",
+      "reduction_fraction": 0.4,
+      "assumption": "Repeat addresses are about 40% of lookups, from the address table's duplicate rate."
+    },
+    "proposed_change": "Cache geocode results by normalised address for 30 days.",
+    "effort": "low",
+    "trade_off": "Moved addresses resolve stale for up to 30 days.",
+    "confidence": "medium"
+  }
+}

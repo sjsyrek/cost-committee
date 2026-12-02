@@ -1,0 +1,20 @@
+{
+  "why": "Results are capped.",
+  "expect": "maximum",
+  "instance": {
+    "schema_version": "query/1",
+    "table": "cost_lines",
+    "measure": {
+      "fn": "sum",
+      "column": "cost"
+    },
+    "where": [
+      {
+        "column": "line_id",
+        "op": "=",
+        "value": "cur:db-instance:orders-primary"
+      }
+    ],
+    "limit": 100000
+  }
+}

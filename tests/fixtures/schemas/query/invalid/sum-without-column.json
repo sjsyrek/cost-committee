@@ -1,0 +1,18 @@
+{
+  "why": "sum needs a column.",
+  "expect": "column",
+  "instance": {
+    "schema_version": "query/1",
+    "table": "cost_lines",
+    "measure": {
+      "fn": "sum"
+    },
+    "where": [
+      {
+        "column": "line_id",
+        "op": "=",
+        "value": "cur:db-instance:orders-primary"
+      }
+    ]
+  }
+}

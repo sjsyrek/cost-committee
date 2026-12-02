@@ -1,0 +1,26 @@
+{
+  "why": "metered-apis lines are usage-billed, even with no saving.",
+  "expect": "metered",
+  "instance": {
+    "schema_version": "claim/1",
+    "id": "sms-otp-resend",
+    "seat": "metered-apis",
+    "component": "OTP sender",
+    "billing_model": "provisioned",
+    "line_items": [
+      "usage:twilio:2026-11:sms-outbound"
+    ],
+    "evidence_class": "derived",
+    "queries": [
+      "queries/sms-total.json",
+      "queries/sms-duplicate-sends.json"
+    ],
+    "saving": {
+      "method": "none"
+    },
+    "proposed_change": "Debounce the resend button so one login sends one SMS.",
+    "effort": "low",
+    "trade_off": "None for users who wait for the first code.",
+    "confidence": "high"
+  }
+}

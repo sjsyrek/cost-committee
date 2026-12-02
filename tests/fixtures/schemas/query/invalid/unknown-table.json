@@ -1,0 +1,19 @@
+{
+  "why": "Only the ledger's tables are queryable.",
+  "expect": "table",
+  "instance": {
+    "schema_version": "query/1",
+    "table": "sqlite_master",
+    "measure": {
+      "fn": "sum",
+      "column": "cost"
+    },
+    "where": [
+      {
+        "column": "line_id",
+        "op": "=",
+        "value": "cur:db-instance:orders-primary"
+      }
+    ]
+  }
+}

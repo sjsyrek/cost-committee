@@ -1,0 +1,25 @@
+{
+  "why": "Every claim anchors on at least one billed line.",
+  "expect": "line_items",
+  "instance": {
+    "schema_version": "claim/1",
+    "id": "sms-otp-resend",
+    "seat": "metered-apis",
+    "component": "OTP sender",
+    "billing_model": "metered",
+    "line_items": [],
+    "evidence_class": "derived",
+    "queries": [
+      "queries/sms-total.json",
+      "queries/sms-duplicate-sends.json"
+    ],
+    "saving": {
+      "method": "metered_reduction",
+      "units_removed_query": "queries/sms-duplicate-sends.json"
+    },
+    "proposed_change": "Debounce the resend button so one login sends one SMS.",
+    "effort": "low",
+    "trade_off": "None for users who wait for the first code.",
+    "confidence": "high"
+  }
+}

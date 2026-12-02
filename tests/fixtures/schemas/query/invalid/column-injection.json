@@ -1,0 +1,19 @@
+{
+  "why": "Column names are identifiers only.",
+  "expect": "pattern",
+  "instance": {
+    "schema_version": "query/1",
+    "table": "cost_lines",
+    "measure": {
+      "fn": "sum",
+      "column": "cost"
+    },
+    "where": [
+      {
+        "column": "cost; DROP TABLE x",
+        "op": "=",
+        "value": 1
+      }
+    ]
+  }
+}

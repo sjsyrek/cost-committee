@@ -1,0 +1,2 @@
+provider,period,sku,unit,quantity,rate,cost,currency,region
+twilio,2026-11,sms,message,1,0.0079,0.01,USD,us-east-1

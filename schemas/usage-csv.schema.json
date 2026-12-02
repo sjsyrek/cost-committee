@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/sjsyrek/cost-committee/schemas/usage-csv/1",
+  "title": "cost-committee usage CSV row",
+  "description": "One row of the strict usage CSV that every non-CUR provider is mapped into. The header is exactly these eight columns; an unknown or missing column rejects the file. quantity, rate and cost are numbers; cost is the amortised pre-tax amount in the row's currency. Credits and refunds are negative cost.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["provider", "period", "sku", "unit", "quantity", "rate", "cost", "currency"],
+  "properties": {
+    "provider": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" },
+    "period": {
+      "description": "Billing month, YYYY-MM.",
+      "type": "string",
+      "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+    },
+    "sku": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[^\\x00-\\x1f]+$" },
+    "unit": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[^\\x00-\\x1f]+$" },
+    "quantity": { "type": "number", "minimum": 0 },
+    "rate": { "type": "number", "minimum": 0 },
+    "cost": { "type": "number" },
+    "currency": {
+      "description": "ISO 4217 code. Each currency gets its own subtotal; currencies are never added together.",
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    }
+  }
+}

@@ -3,3 +3,11 @@
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+### Added
+
+- **Versioned schemas** in `schemas/` (JSON Schema 2020-12), the contract between seats and `ledger.py`:
+  - `claim/1`: what a seat submits. It carries no money fields; `ledger.py` computes every figure. Cross-field rules: code-efficiency claims cite `file:line`; *allocated* needs a measured share; any assumed number makes a claim *estimated*; the billing model (`metered`, `provisioned`, `per_seat`) limits how a saving can arise, so fewer queries on a provisioned instance save nothing without a size step-down backed by headroom; metered-apis is always metered and saas-seats always per seat; commitments defer a saving to renewal.
+  - `query/1`: the only way to ask the ledger for a number. Fixed tables, `sum`/`count`/`avg`/`min`/`max`, up to 8 filters, 3 group-by columns and 1000 rows. No SQL or free text.
+  - `usage-csv/1`: the strict eight-column CSV every non-CUR provider is mapped into. Unknown or missing columns reject the file; credits are negative cost; currencies are ISO 4217 codes.
+- **Schema contract tests** with valid and invalid fixtures. Each invalid fixture names the rule it breaks and must fail for that reason, and a mutation test fails if any claim rule could be deleted without a fixture noticing.

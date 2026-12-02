@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/sjsyrek/cost-committee/schemas/claim/1",
+  "title": "cost-committee claim, as a seat submits it",
+  "description": "A seat names the pattern, the billed lines, the cited queries and how the saving is to be computed. It never types a money figure: ledger.py computes current cost and saving_now / saving_deferred from these inputs. Money fields are therefore not allowed here.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "seat",
+    "component",
+    "billing_model",
+    "line_items",
+    "evidence_class",
+    "queries",
+    "saving",
+    "proposed_change",
+    "effort",
+    "trade_off",
+    "confidence"
+  ],
+  "properties": {
+    "schema_version": { "const": "claim/1" },
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" },
+    "seat": {
+      "enum": ["metered-apis", "compute", "data-and-storage", "code-efficiency", "saas-seats"]
+    },
+    "component": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "billing_model": { "enum": ["metered", "provisioned", "per_seat"] },
+    "line_items": {
+      "description": "Billed line IDs as ledger.py assigns them.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/line_id" }
+    },
+    "evidence_class": { "enum": ["measured", "derived", "allocated", "estimated"] },
+    "queries": {
+      "description": "Every query the claim cites, as paths to query/1 JSON files.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/query_path" }
+    },
+    "code_locations": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["file", "line"],
+        "properties": {
+          "file": { "$ref": "#/$defs/relative_path" },
+          "line": { "type": "integer", "minimum": 1 }
+        }
+      }
+    },
+    "allocation": {
+      "description": "How a share of a billed line is attributed to the pattern. ledger.py computes share = driver / denominator, or uses assumed_share.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["share_source", "denominator_query"],
+      "properties": {
+        "share_source": { "enum": ["measured", "assumed"] },
+        "driver_query": { "$ref": "#/$defs/query_path" },
+        "denominator_query": { "$ref": "#/$defs/query_path" },
+        "assumed_share": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+        "assumption": { "$ref": "#/$defs/assumption" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "share_source": { "const": "measured" } } },
+          "then": {
+            "required": ["driver_query"],
+            "not": { "required": ["assumed_share"] }
+          }
+        },
+        {
+          "if": { "properties": { "share_source": { "const": "assumed" } } },
+          "then": { "required": ["assumed_share", "assumption"] }
+        }
+      ]
+    },
+    "saving": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method"],
+      "properties": {
+        "method": { "enum": ["metered_reduction", "step_down", "seat_removal", "none"] },
+        "units_removed_query": { "$ref": "#/$defs/query_path" },
+        "reduction_fraction": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+        "target_sku": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "headroom_query": { "$ref": "#/$defs/query_path" },
+        "seats_query": { "$ref": "#/$defs/query_path" },
+        "assumption": { "$ref": "#/$defs/assumption" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "method": { "const": "metered_reduction" } } },
+          "then": {
+            "oneOf": [
+              { "required": ["units_removed_query"], "not": { "required": ["reduction_fraction"] } },
+              { "required": ["reduction_fraction", "assumption"], "not": { "required": ["units_removed_query"] } }
+            ]
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "step_down" } } },
+          "then": { "required": ["target_sku", "headroom_query"] }
+        },
+        {
+          "if": { "properties": { "method": { "const": "seat_removal" } } },
+          "then": { "required": ["seats_query"] }
+        }
+      ]
+    },
+    "commitment": {
+      "description": "Below a commitment the saving is 0 now and deferred to renewal.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "renewal_date"],
+      "properties": {
+        "kind": { "enum": ["reserved_instance", "prepaid_credit", "minimum_spend", "annual_term"] },
+        "renewal_date": { "type": "string", "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$" }
+      }
+    },
+    "proposed_change": { "type": "string", "minLength": 1, "maxLength": 500 },
+    "effort": { "enum": ["low", "medium", "high"] },
+    "trade_off": { "type": "string", "maxLength": 500 },
+    "confidence": { "enum": ["low", "medium", "high"] }
+  },
+  "allOf": [
+    {
+      "$comment": "code-efficiency findings cite file:line.",
+      "if": { "properties": { "seat": { "const": "code-efficiency" } } },
+      "then": { "required": ["code_locations"] }
+    },
+    {
+      "$comment": "Seat-to-billing-model pairs that are fixed by the seat's lens.",
+      "if": { "properties": { "seat": { "enum": ["metered-apis"] } } },
+      "then": { "properties": { "billing_model": { "const": "metered" } } }
+    },
+    {
+      "if": { "properties": { "seat": { "const": "saas-seats" } } },
+      "then": { "properties": { "billing_model": { "const": "per_seat" } } }
+    },
+    {
+      "$comment": "allocated means a share of a billed line backed by a cited trace or query log.",
+      "if": { "properties": { "evidence_class": { "const": "allocated" } } },
+      "then": {
+        "required": ["allocation"],
+        "properties": { "allocation": { "properties": { "share_source": { "const": "measured" } } } }
+      }
+    },
+    {
+      "$comment": "Any assumed number makes the whole claim estimated.",
+      "if": {
+        "anyOf": [
+          {
+            "required": ["allocation"],
+            "properties": { "allocation": { "properties": { "share_source": { "const": "assumed" } } } }
+          },
+          { "required": ["saving"], "properties": { "saving": { "required": ["reduction_fraction"] } } }
+        ]
+      },
+      "then": { "properties": { "evidence_class": { "const": "estimated" } } }
+    },
+    {
+      "$comment": "The billing model decides how a saving can arise.",
+      "if": { "properties": { "billing_model": { "const": "metered" } } },
+      "then": { "properties": { "saving": { "properties": { "method": { "enum": ["metered_reduction", "none"] } } } } }
+    },
+    {
+      "if": { "properties": { "billing_model": { "const": "provisioned" } } },
+      "then": { "properties": { "saving": { "properties": { "method": { "enum": ["step_down", "none"] } } } } }
+    },
+    {
+      "if": { "properties": { "billing_model": { "const": "per_seat" } } },
+      "then": { "properties": { "saving": { "properties": { "method": { "enum": ["seat_removal", "none"] } } } } }
+    }
+  ],
+  "$defs": {
+    "line_id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9:_./-]{0,127}$" },
+    "query_path": { "type": "string", "pattern": "^queries/[a-z0-9][a-z0-9-]{0,63}\\.json$" },
+    "relative_path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300,
+      "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$))[^\\x00-\\x1f]+$"
+    },
+    "assumption": { "type": "string", "minLength": 1, "maxLength": 300 }
+  }
+}

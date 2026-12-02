@@ -1,0 +1,20 @@
+{
+  "why": "No SQL or free text: only the grammar.",
+  "expect": "sql",
+  "instance": {
+    "schema_version": "query/1",
+    "table": "cost_lines",
+    "measure": {
+      "fn": "sum",
+      "column": "cost"
+    },
+    "where": [
+      {
+        "column": "line_id",
+        "op": "=",
+        "value": "cur:db-instance:orders-primary"
+      }
+    ],
+    "sql": "SELECT * FROM cost_lines"
+  }
+}

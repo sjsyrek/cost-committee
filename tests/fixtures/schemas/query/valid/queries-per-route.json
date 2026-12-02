@@ -1,0 +1,21 @@
+{
+  "schema_version": "query/1",
+  "table": "perf",
+  "measure": {
+    "fn": "sum",
+    "column": "count"
+  },
+  "where": [
+    {
+      "column": "route",
+      "op": "prefix",
+      "value": "/orders"
+    }
+  ],
+  "group_by": [
+    "route",
+    "fingerprint"
+  ],
+  "order": "value_desc",
+  "limit": 20
+}

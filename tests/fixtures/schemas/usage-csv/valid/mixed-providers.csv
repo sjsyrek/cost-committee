@@ -1,0 +1,6 @@
+provider,period,sku,unit,quantity,rate,cost,currency
+twilio,2026-11,sms-outbound-us,message,48210,0.0079,380.86,USD
+maps,2026-11,geocode,request,120000,0.005,600.00,USD
+anthropic,2026-11,claude-sonnet-input,mtok,41.5,3,124.50,USD
+stripe,2026-11,card-fee,transaction,3120,0.30,936.00,EUR
+maps,2026-11,promotional-credit,credit,1,0,-200.00,USD
