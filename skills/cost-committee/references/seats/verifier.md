@@ -19,7 +19,7 @@ The Comptroller gives you paths to:
 
 1. **Query scope.** Does each filter select exactly the units, routes, lines or seats the change affects? An over-broad units query (all messages instead of duplicates; a route `prefix` matching sibling routes) overstates the saving. Compare the result with the line's total quantity: a "removed" count near the whole line is a red flag.
 2. **Share.** Do the driver and denominator measure the same thing over the same scope, so the share means "this pattern's part of this line"?
-3. **Billing model.** Provisioned line: is there a real step-down with a headroom query that measures utilisation of this resource? Commitment: is the line reserved or prepaid, and is the saving deferred?
+3. **Billing model.** Provisioned line: is there a real step-down with a headroom query that reads this resource's p95 from the `utilisation` table (not query duration from `perf`)? An idle claim must cite a `utilisation` query showing near-zero use. Commitment: is the line reserved or prepaid, and is the saving deferred?
 4. **Evidence class.** Measured, derived, allocated or estimated, as `evidence-classes.md` defines. A claim declared *derived* that rests on an assumption is *estimated*.
 5. **Code tie.** For code-efficiency: does the `file:line` show the pattern, and does that path drive the cited line? A cron, tiny table or rare admin path is a decoy.
 6. **Quality risk.** A cheaper model or tier with no evals cited is *unverified quality risk*.

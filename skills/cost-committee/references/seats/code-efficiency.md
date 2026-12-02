@@ -17,7 +17,7 @@ For each pattern, find in `recon.md` and `traffic.json` how often the path runs,
 ## Claim shape
 
 - **Allocation:** the share of the line the pattern drives. Measured from `perf` (for example queries on the route ÷ all queries) makes the claim *allocated*. Both queries must read the same column of the same table. With no perf data, use `share_source: assumed` with an assumption (*estimated*).
-- **Provisioned line** (database, instance): fixing the pattern saves money only if the resource can then drop one size. Use `step_down` with `target_sku` and a `headroom_query` reading this resource's utilisation from `perf`, showing the smaller size fits. Otherwise `method: none`: performance only, $0.
+- **Provisioned line** (database, instance): fixing the pattern saves money only if the resource can then drop one size. Use `step_down` with `target_sku` and a `headroom_query` reading this resource's CPU (or memory or connections) p95 from the `utilisation` table, showing the smaller size fits once the pattern is fixed. Query duration in `perf` is not headroom. Otherwise `method: none`: performance only, $0.
 - **Metered line:** `metered_reduction` with units from a query or a stated fraction.
 - **No billed resource:** a real inefficiency with nothing billed behind it goes under `no_claim` with its `file:line`. The report lists it with no dollar figure.
 

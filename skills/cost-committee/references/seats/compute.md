@@ -6,8 +6,8 @@
 
 ## What to look for
 
-- **Idle resources:** instances with no traffic and near-zero utilisation in the period (`traffic.json`, `perf.json`), and resources in the CUR with no matching IaC (orphaned).
-- **Oversized resources:** sustained low utilisation (for example p95 CPU well under half) on a size that has a smaller sibling in the pricing snapshot.
+- **Idle resources:** instances with no traffic and a near-zero CPU p95 in the `utilisation` table for the period, and resources in the CUR with no matching IaC (orphaned).
+- **Oversized resources:** sustained low utilisation in the `utilisation` table (for example CPU p95 well under half, with max still fitting the smaller size) on a size that has a smaller sibling in the pricing snapshot.
 - **Scaling rules:** minimum counts above what traffic needs, scale-in disabled, schedules that keep dev or staging up all night.
 - **Pricing options:** steady load on on-demand capacity that a reservation would cover; spiky load on always-on capacity that serverless or autoscaling would cover. Savings Plans are out of v0.1.
 - **IaC evidence:** cite the `file:line` that sets the size or count in `trade_off` or `proposed_change`.
@@ -18,13 +18,13 @@ Right-sizing, stopping idle resources, autoscaling, scheduling non-production, s
 
 ## Claim shape
 
-- Sized resource: `billing_model: provisioned`, `saving.method: step_down` with a `target_sku` from the pricing snapshot and a `headroom_query` that reads this resource's utilisation from `perf` (an operation the performance export carries for it, such as a CPU p95). No utilisation figure in the exports means no headroom: use `none`.
+- Sized resource: `billing_model: provisioned`, `saving.method: step_down` with a `target_sku` from the pricing snapshot and a `headroom_query` that reads this resource's p95 from the `utilisation` table (`resource` is the last ARN segment, as in the line ID). No utilisation row for the resource means no headroom: use `none`.
 - No step-down with headroom: `method: none` ("performance only, $0"), or leave it under `no_claim`.
-- Idle on-demand resource to stop: its hours are metered usage. Use `billing_model: metered`, `metered_reduction` with a `units_removed_query` summing `quantity` on that one line (*derived*), and cite a utilisation query (from `perf`) in `queries` that shows it idle. The verifier checks the idleness.
+- Idle on-demand resource to stop: its hours are metered usage. Use `billing_model: metered`, `metered_reduction` with a `units_removed_query` summing `quantity` on that one line (*derived*), and cite a `utilisation` query in `queries` that shows it idle (CPU p95 near zero). The verifier checks the idleness.
 
 ## Decoys
 
-- **Busy large instance.** High utilisation means no headroom. No step-down, no claim.
+- **Busy large instance.** A high CPU p95 in `utilisation` means no headroom. No step-down, no claim.
 - **Reserved instance that looks idle.** Its line is `reserved` or `ri_fee`: already paid. A saving is $0 now and deferred to the RI's end; add a `commitment` with the renewal date, or put it under `no_claim`.
 - **Step-down with no headroom query.** The schema rejects it; do not substitute an assumption.
 - **Smaller size missing from the snapshot.** The saving cannot be priced. Name the SKU you need under `no_claim` so the Comptroller can fetch it.
