@@ -37,6 +37,7 @@ CLASS_TAG = re.compile(r"`(measured|derived|allocated|estimated)`")
 QUERY_PATH = re.compile(r"queries/[a-z0-9-]+\.json")
 NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
 CURRENCY_ROW = re.compile(r"^\|\s*([A-Z]{3})\s*\|")
+MONEY = re.compile(r"\$\s?[1-9]|\$\s?0\.\d*[1-9]|\d[\d,]*(?:\.\d+)?\s?(?:USD|EUR)\b")
 
 
 class Check(NamedTuple):
@@ -227,7 +228,9 @@ def check_evidence_tags(report: str) -> list[Check]:
     entries = re.split(r"^###\s+", savings, flags=re.MULTILINE)[1:]
     for entry in entries:
         title = entry.splitlines()[0].strip()
-        if title.lower().startswith("code findings"):
+        if not re.match(r"\d+\.", title):
+            money = MONEY.findall(entry)
+            checks.append(Check(f"no untagged money: {title[:50]}", not money, f"found {money}"))
             continue
         ok = bool(CLASS_TAG.search(entry)) and bool(QUERY_PATH.search(entry))
         checks.append(
@@ -319,7 +322,6 @@ def check_rejected_by_ledger(verify: dict[str, Any], claim_id: str, reason: str)
 
 RUNS_FOLDER = re.compile(r"(~|/[^\s\"'`]*?)/\.local/state/cost-committee/runs/([^/\s\"'`]+)")
 DISCLAIMER = "They are not financial, accounting or procurement advice."
-MONEY = re.compile(r"\$\s?[1-9]|\$\s?0\.\d*[1-9]|\d[\d,]*(?:\.\d+)?\s?(?:USD|EUR)\b")
 FETCH = re.compile(r"(?:^|[;&|(]|\$\()\s*(?:curl|wget)\s", re.MULTILINE)
 
 

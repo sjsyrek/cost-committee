@@ -240,6 +240,20 @@ class EvidenceTagTest(unittest.TestCase):
         report = REPORT.replace("4,479.00 `measured`", "4,479.00")
         self.assertFalse(passed(grading.check_evidence_tags(report)))
 
+    def test_an_unnumbered_note_without_money_passes(self) -> None:
+        note = "### No saving this period\n- `reports` looks idle (CPU p95 3) but is reserved.\n\n"
+        report = REPORT.replace(
+            "### Code findings with no billed resource", note + "### Code findings with no billed resource"
+        )
+        self.assertTrue(passed(grading.check_evidence_tags(report)))
+
+    def test_an_unnumbered_note_with_a_dollar_figure_fails(self) -> None:
+        note = "### Other ideas\n- Drop the debug group to save $100 a month.\n\n"
+        report = REPORT.replace(
+            "### Code findings with no billed resource", note + "### Code findings with no billed resource"
+        )
+        self.assertFalse(passed(grading.check_evidence_tags(report)))
+
     def test_no_savings_section_fails(self) -> None:
         report = REPORT.split("## Savings")[0]
         self.assertFalse(passed(grading.check_evidence_tags(report)))
