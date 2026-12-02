@@ -1,0 +1,12 @@
+{
+  "schema_version": "attribution/1",
+  "components": {
+    "orders-api": ["cur:AmazonRDS:*", "cur:AmazonEC2:*", "usage:maps:*"],
+    "messaging": ["usage:twilio:2026-11:sms-outbound-us"],
+    "llm": ["usage:anthropic:*"],
+    "payments": ["usage:stripe:*"],
+    "design": ["seats:*"],
+    "observability": ["cur:AmazonCloudWatch:*"],
+    "legacy-batch": ["cur:AmazonEMR:*"]
+  }
+}

@@ -24,7 +24,7 @@ from typing import IO, Any, Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from ledger_checks import check_claim, check_pricing, check_query
+from ledger_checks import check_attribution, check_claim, check_pricing, check_query
 
 csv.field_size_limit(1 << 20)
 
@@ -564,6 +564,7 @@ def price_claim(con: sqlite3.Connection, claim: Any, workspace: Path, pricing: A
     current = sum(line["cost"] for line in lines.values())
     return {
         "status": "ok",
+        "line_items": claim["line_items"],
         "evidence_class": evidence,
         "declared_evidence_class": declared,
         "currency": currencies[0],
@@ -643,6 +644,107 @@ def cmd_allocate(args: argparse.Namespace) -> tuple[int, Any]:
     return 0, {"claims": results, "totals": savings_totals(results)}
 
 
+def verdict(result: dict[str, Any], reported: dict[str, Any] | None) -> dict[str, Any]:
+    """accepted, corrected (the ledger's figures replace the reported ones) or rejected, with a reason."""
+    if result["status"] == "rejected":
+        return {"verdict": "rejected", **result}
+    reasons = []
+    declared, computed = result["declared_evidence_class"], result["evidence_class"]
+    if declared != computed:
+        reasons.append(f"evidence_class declared {declared}, computed {computed}")
+    if reported is not None:
+        entry = reported.get(result["id"])
+        if entry is None:
+            reasons.append("no reported figures")
+        else:
+            for key in ("saving_now", "saving_deferred", "evidence_class", "currency"):
+                said, computed = entry.get(key), result[key]
+                numeric = all(isinstance(v, (int, float)) for v in (said, computed))
+                if (abs(said - computed) > 0.005) if numeric else said != computed:
+                    reasons.append(f"{key} reported {said}, recomputed {computed}")
+    return {"verdict": "corrected" if reasons else "accepted", "reason": "; ".join(reasons) or None, **result}
+
+
+def owner_of(lid: str, components: dict[str, list[str]]) -> tuple[str, str] | None:
+    """The first (component, pattern) whose exact line ID or 'prefix*' matches."""
+    for name, patterns in components.items():
+        for pattern in patterns:
+            if lid == pattern or (pattern.endswith("*") and lid.startswith(pattern[:-1])):
+                return name, pattern
+    return None
+
+
+def reconcile(
+    con: sqlite3.Connection, components: dict[str, list[str]], pct: float, absolute: float
+) -> tuple[dict[str, Any], list[str]]:
+    """Attributed vs billed pre-tax cost per currency; a gap above min(pct of bill, absolute) is flagged."""
+    used: set[str] = set()
+    report: dict[str, Any] = {}
+    for lid, currency, cost in con.execute(
+        "SELECT line_id, currency, SUM(cost) FROM cost_lines WHERE charge_type != 'tax'"
+        " GROUP BY line_id, currency ORDER BY SUM(cost) DESC, line_id"
+    ):
+        entry = report.setdefault(currency, {"billed": 0.0, "attributed": 0.0, "by_component": Counter()})
+        entry.setdefault("unattributed", [])
+        entry["billed"] += cost
+        owner = owner_of(lid, components)
+        if owner is None:
+            entry["unattributed"].append({"line_id": lid, "cost": money(cost)})
+        else:
+            used.add(owner[1])
+            entry["attributed"] += cost
+            entry["by_component"][owner[0]] += cost
+    for entry in report.values():
+        gap, threshold = (
+            entry["billed"] - entry["attributed"],
+            min(pct / 100 * abs(entry["billed"]), absolute),
+        )
+        entry["by_component"] = {name: money(cost) for name, cost in entry["by_component"].items()}
+        entry["unattributed"] = entry["unattributed"][:10]
+        entry |= {
+            "billed": money(entry["billed"]),
+            "attributed": money(entry["attributed"]),
+            "gap": money(gap),
+        }
+        entry |= {"threshold": money(threshold), "flagged": abs(gap) > threshold}
+    unmatched = [p for patterns in components.values() for p in patterns if p not in used]
+    return report, unmatched
+
+
+def cmd_verify(args: argparse.Namespace) -> tuple[int, Any]:
+    pricing = load_pricing(args.pricing)
+    reported = None
+    if args.reported is not None:
+        document = read_json(args.reported)
+        entries = document.get("claims") if isinstance(document, dict) else None
+        if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
+            raise LedgerError('reported figures must be allocate output: {"claims": [...]}')
+        reported = {e.get("id"): e for e in entries}
+    components = None
+    if args.attribution is not None:
+        components = read_json(args.attribution)
+        errors = check_attribution(components)
+        if errors:
+            raise LedgerError("invalid attribution: " + "; ".join(errors[:5]))
+    with contextlib.closing(connect(args.db)) as con:
+        results = [verdict(r, reported) for r in allocate(con, args.claims, args.workspace, pricing)]
+        if components is None:
+            claimed = sorted({lid for r in results if r["verdict"] != "rejected" for lid in r["line_items"]})
+            components = {"claimed": claimed} if claimed else {}
+            attribution_source = "line items of verified claims"
+        else:
+            components, attribution_source = components["components"], str(args.attribution)
+        reconciliation, unmatched = reconcile(con, components, args.gap_pct, args.gap_abs)
+    return 0, {
+        "claims": results,
+        "rejected": [r["id"] for r in results if r["verdict"] == "rejected"],
+        "totals": savings_totals(results),
+        "reconciliation": reconciliation,
+        "attribution": attribution_source,
+        "attribution_unmatched": unmatched if args.attribution is not None else [],
+    }
+
+
 def cmd_load(args: argparse.Namespace) -> tuple[int, Any]:
     folder: Path = args.exports
     if not folder.is_dir():
@@ -689,9 +791,23 @@ def main(argv: list[str]) -> int:
     allocate.add_argument("--db", type=Path, required=True)
     allocate.add_argument("--workspace", type=Path, default=Path.cwd(), help="folder holding queries/")
     allocate.add_argument("--pricing", type=Path, help="dated pricing/1 snapshot for step-downs")
+    verify = commands.add_parser(
+        "verify", help="re-run every claim, compare with reported figures, reconcile"
+    )
+    verify.add_argument("claims", type=Path, nargs="+")
+    verify.add_argument("--db", type=Path, required=True)
+    verify.add_argument("--workspace", type=Path, default=Path.cwd(), help="folder holding queries/")
+    verify.add_argument("--pricing", type=Path, help="dated pricing/1 snapshot for step-downs")
+    verify.add_argument("--reported", type=Path, help="allocate output whose figures are checked")
+    verify.add_argument("--attribution", type=Path, help="attribution/1 map of line IDs to components")
+    verify.add_argument("--gap-pct", type=float, default=5.0, help="flag a gap above this %% of the bill")
+    verify.add_argument(
+        "--gap-abs", type=float, default=1000.0, help="... or above this amount, whichever is lower"
+    )
     args = parser.parse_args(argv)
+    commands_by_name = {"load": cmd_load, "query": cmd_query, "allocate": cmd_allocate, "verify": cmd_verify}
     try:
-        code, result = {"load": cmd_load, "query": cmd_query, "allocate": cmd_allocate}[args.command](args)
+        code, result = commands_by_name[args.command](args)
     except LedgerError as error:
         code, result = 1, {"error": str(error)}
     json.dump(result, sys.stdout, indent=2, default=dict)

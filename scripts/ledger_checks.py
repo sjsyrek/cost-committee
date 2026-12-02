@@ -263,3 +263,20 @@ def check_pricing(snapshot: Any) -> Errors:
         text(lo=1, hi=128)(sku, "pricing/prices key", errors)
         snapshot_entry(entry, f"pricing/prices/{sku}", errors)
     return errors
+
+
+def check_attribution(attribution: Any) -> Errors:
+    """attribution/1: {"schema_version", "components": {name: [line_id or line-id-prefix*]}}."""
+    errors: Errors = []
+    patterns = array(text(LINE_ID + r"\*?"), lo=1, unique=True)
+    obj({"schema_version": one_of("attribution/1"), "components": lambda v, w, e: None}, {})(
+        attribution, "attribution", errors
+    )
+    components = attribution.get("components") if isinstance(attribution, dict) else None
+    if not isinstance(components, dict) or not components:
+        errors.append("attribution/components: expected a non-empty object keyed by component")
+        return errors
+    for name, entries in components.items():
+        text(lo=1, hi=200)(name, "attribution/components key", errors)
+        patterns(entries, f"attribution/components/{name}", errors)
+    return errors
