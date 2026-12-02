@@ -1,0 +1,10 @@
+resource,metric,p95,max,period,instance_name
+arn:aws:rds:us-east-1:123456789012:db:orders-primary,cpu,38.5,61.2,2026-11,orders
+i-0abc123,cpu,2.1,4,,batch
+i-0abc123,memory,30,35,2026-11,batch
+i-0abc123,cpu,2,3,2026-10,batch
+i-0abc123,disk,5,6,2026-11,batch
+i-0abc123,cpu,101,102,2026-11,batch
+i-0abc123,cpu,50,40,2026-11,batch
+,cpu,1,2,2026-11,
+i-0abc123,cpu,-1,2,2026-11,batch

@@ -8,7 +8,7 @@
   "required": ["schema_version", "table", "measure"],
   "properties": {
     "schema_version": { "const": "query/1" },
-    "table": { "enum": ["cost_lines", "usage", "perf", "traffic", "seats"] },
+    "table": { "enum": ["cost_lines", "usage", "perf", "traffic", "seats", "utilisation"] },
     "measure": {
       "type": "object",
       "additionalProperties": false,

@@ -23,7 +23,7 @@ METHODS_BY_MODEL = {
     "provisioned": ("step_down", "none"),
     "per_seat": ("seat_removal", "none"),
 }
-TABLES = ("cost_lines", "usage", "perf", "traffic", "seats")
+TABLES = ("cost_lines", "usage", "perf", "traffic", "seats", "utilisation")
 OPS = ("=", "!=", "<", "<=", ">", ">=", "in", "prefix")
 LEVELS = ("low", "medium", "high")
 

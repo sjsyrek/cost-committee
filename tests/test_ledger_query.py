@@ -61,6 +61,9 @@ class QueryTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual([r["currency"] for r in result["rows"]], ["USD", "EUR"])
 
+    def test_utilisation_is_queryable(self) -> None:
+        self.assertEqual(self.query("orders-primary-cpu-p95"), (0, {"value": 38.5}))
+
     def test_values_are_parameters_never_sql(self) -> None:
         self.assertEqual(self.query("ec2-cost")[1]["value"], 49.12)
 

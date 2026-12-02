@@ -42,12 +42,14 @@ TABLES = {
     "usage": columns(f"line_id provider period sku unit {MONEY}"),
     "perf": columns("operation route fingerprint count:INTEGER duration_ms:REAL"),
     "traffic": columns("route period requests:INTEGER"),
+    "utilisation": columns("resource metric period p95:REAL max:REAL"),
     "seats": columns(
         "line_id product plan user last_active period days_inactive:INTEGER never_active:INTEGER"
         " price:REAL currency"
     ),
 }
-KINDS = ("cur", "usage", "seats", "perf", "traffic")
+KINDS = ("cur", "usage", "seats", "perf", "traffic", "utilisation")
+METRICS = ("cpu", "memory", "connections")
 USAGE_COLUMNS = ("provider", "period", "sku", "unit", "quantity", "rate", "cost", "currency")
 REQUIRED = {
     "cur": tuple(
@@ -60,6 +62,7 @@ REQUIRED = {
     "seats": ("product", "price", "currency"),
     "perf": ("operation", "count"),
     "traffic": ("route", "requests"),
+    "utilisation": ("resource", "metric", "p95", "max"),
 }
 CUR_CHARGE_TYPES = {
     "Usage": "usage",
@@ -262,6 +265,25 @@ class Loader:
             raise Skip("outside period")
         record = {"route": route_template(self.text(row, "route", r"[^\x00-\x1f]{1,512}")), "period": period}
         return [("traffic", {**record, "requests": int(self.num(row, "requests", minimum=0))})]
+
+    def utilisation(self, row: dict[str, str]) -> list[tuple[str, dict[str, Any]]]:
+        resource = re.split(r"[:/]", (row.get("resource") or "").strip())[-1]
+        if not re.fullmatch(r"[^\x00-\x1f]{1,128}", resource):
+            raise Reject("bad resource")
+        metric = (row.get("metric") or "").strip()
+        if metric not in METRICS:
+            raise Reject("bad metric")
+        p95, peak = self.num(row, "p95", minimum=0), self.num(row, "max", minimum=0)
+        for name, value in (("p95", p95), ("max", peak)):
+            if value > 100:
+                raise Reject(f"bad {name}")
+        if p95 > peak:
+            raise Reject("p95 above max")
+        period = (row.get("period") or "").strip() or self.period
+        if period != self.period:
+            raise Skip("outside period")
+        record = {"resource": resource, "metric": metric, "period": period, "p95": p95, "max": peak}
+        return [("utilisation", record)]
 
 
 def kind_of(relative: Path) -> str | None:

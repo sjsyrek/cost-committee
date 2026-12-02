@@ -65,6 +65,15 @@ class LoadTotalsTest(LoadTestCase):
         self.assertEqual((usage["read"], usage["loaded"]), (7, 5))
         self.assertEqual(usage["rejected"], {"bad quantity": 1})
         self.assertEqual(files["traffic.csv"]["skipped"], {"outside period": 1})
+        utilisation = files["utilisation-cloudwatch.csv"]
+        self.assertEqual(
+            (utilisation["kind"], utilisation["read"], utilisation["loaded"]), ("utilisation", 9, 3)
+        )
+        self.assertEqual(utilisation["skipped"], {"outside period": 1})
+        self.assertEqual(
+            utilisation["rejected"],
+            {"bad metric": 1, "bad p95": 2, "p95 above max": 1, "bad resource": 1},
+        )
 
     def test_a_seat_product_also_billed_in_usage_csv_is_a_warning_not_an_error(self) -> None:
         self.assertEqual(self.load()[1]["warnings"], [])
@@ -172,6 +181,26 @@ class PrivacyTest(LoadTestCase):
         )
         self.assertEqual(rows[2]["fingerprint"], "SELECT count(*) FROM orders WHERE created_at > ?")
         self.assertEqual(rows[3]["fingerprint"], "")
+
+    def test_utilisation_keeps_resource_metric_period_p95_and_max(self) -> None:
+        self.load()
+        with contextlib.closing(sqlite3.connect(self.db)) as con:
+            con.row_factory = sqlite3.Row
+            rows = [dict(r) for r in con.execute("SELECT * FROM utilisation ORDER BY rowid")]
+        self.assertEqual(
+            rows,
+            [
+                {
+                    "resource": "orders-primary",
+                    "metric": "cpu",
+                    "period": "2026-11",
+                    "p95": 38.5,
+                    "max": 61.2,
+                },
+                {"resource": "i-0abc123", "metric": "cpu", "period": "2026-11", "p95": 2.1, "max": 4.0},
+                {"resource": "i-0abc123", "metric": "memory", "period": "2026-11", "p95": 30.0, "max": 35.0},
+            ],
+        )
 
     def test_seats_hash_the_user_and_compute_days_inactive(self) -> None:
         self.load()

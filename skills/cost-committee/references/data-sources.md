@@ -11,12 +11,13 @@ cost-committee reads files only. The user drops exports into one folder; nothing
 | Seat list | CSV; names and phone numbers dropped, the user (email or ID) hashed at load | saas-seats (the lens runs only when this is supplied) |
 | Performance evidence (optional) | APM, trace or query-log export, reduced to operation, count, duration and route template; queries become fingerprints | Turns a code-efficiency share from *estimated* into *allocated* |
 | Traffic | Request counts for the period | Cost per request or per user |
+| Utilisation | CPU, memory or connections p95 and max per instance or database (CloudWatch or similar) | Headroom for a step-down and proof that a resource is idle (compute, data-and-storage, code-efficiency) |
 
 Recon never opens `.env`, `*.tfstate`, `*.tfvars`, `.npmrc`, `.pypirc` or registry credentials.
 
 ## Loading (`ledger.py load`)
 
-The user puts every export in one folder. A file's kind comes from the first part of its path that starts with `cur`, `usage`, `seats`, `perf` or `traffic` (a folder name or a file-name prefix such as `usage-twilio.csv`). Files are `.csv` or `.csv.gz`; anything else is listed as ignored, and hidden files and folders are never read. Each file has a row cap and a byte cap (`--max-rows`, `--max-bytes`); exceeding one, or a rejected header, fails the load and rolls it back. Rows outside the period are *skipped*, malformed rows *rejected*, and both are counted per file with a reason.
+The user puts every export in one folder. A file's kind comes from the first part of its path that starts with `cur`, `usage`, `seats`, `perf`, `traffic` or `utilisation` (a folder name or a file-name prefix such as `usage-twilio.csv`). Files are `.csv` or `.csv.gz`; anything else is listed as ignored, and hidden files and folders are never read. Each file has a row cap and a byte cap (`--max-rows`, `--max-bytes`); exceeding one, or a rejected header, fails the load and rolls it back. Rows outside the period are *skipped*, malformed rows *rejected*, and both are counted per file with a reason.
 
 Each loader keeps only these columns; everything else in the file is dropped, including billing tags.
 
@@ -27,6 +28,7 @@ Each loader keeps only these columns; everything else in the file is dropped, in
 | `seats` | `product`, `plan`, `last_active` (YYYY-MM-DD, blank = never), `price`, `currency`, and `email` or `user_id` (hashed) | `seats` and one `cost_lines` row per seat |
 | `perf` | `operation`, `count`, `duration_ms` (mean per call), `route`, `statement` | `perf`; route becomes a template, statement a fingerprint |
 | `traffic` | `route`, `requests`, optional `period` | `traffic`; route becomes a template |
+| `utilisation` | `resource`, `metric` (`cpu`, `memory` or `connections`), `p95` and `max` (percent, 0–100, p95 ≤ max), optional `period` | `utilisation`; resource reduced to its last ARN segment, as in CUR line IDs |
 
 **Money basis.** `cost` is amortised and pre-tax in the bill currency. CUR line types become charge types: `Usage` → `usage` (unblended cost), `DiscountedUsage` → `reserved` (`reservation_effective_cost`), `RIFee` → `ri_fee` (unused amortised upfront plus unused recurring fee), `Tax` → `tax`, `Credit` → `credit`, `Refund` → `refund`, `Fee` → `fee`, discounts → `discount`. RI upfront fees are skipped because they are already amortised into the lines above; Savings Plan lines are skipped (out of v0.1). Usage-CSV rows with negative cost are `credit`. The load prints one subtotal per currency (`pre_tax`, `tax`, `by_charge_type`); currencies are never added.
 
@@ -56,6 +58,7 @@ Rows sharing an ID form one line: a resource's credits net against its usage, an
 | `usage` | `line_id`, `provider`, `period`, `sku`, `unit`, `quantity`, `rate`, `cost`, `currency` |
 | `perf` | `operation`, `route`, `fingerprint`, `count`, `duration_ms` |
 | `traffic` | `route`, `period`, `requests` |
+| `utilisation` | `resource`, `metric`, `period`, `p95`, `max` |
 | `seats` | `line_id`, `product`, `plan`, `user`, `last_active`, `period`, `days_inactive`, `never_active`, `price`, `currency` |
 
 ## Usage CSV (`schemas/usage-csv.schema.json`, version 1)
@@ -112,7 +115,7 @@ A seat asks for a number by writing one JSON file under `queries/` and citing it
 }
 ```
 
-- **Tables:** `cost_lines`, `usage`, `perf`, `traffic`, `seats`. `ledger.py` checks column names against the table.
+- **Tables:** `cost_lines`, `usage`, `perf`, `traffic`, `seats`, `utilisation`. `ledger.py` checks column names against the table.
 - **Measures:** `count`, or `sum`, `avg`, `min` and `max` over a column.
 - **Filters:** up to 8, with `=`, `!=`, `<`, `<=`, `>`, `>=`, `in` (a list) and `prefix` (a string).
 - **Shape:** up to 3 `group_by` columns, `order` by value, `limit` up to 1000 rows.
@@ -126,7 +129,7 @@ A claim says what to compute, never the result. It has no money fields: `ledger.
 - **Anchors:** one or more billed `line_items` and the cited `queries`. A code-efficiency claim adds `code_locations` (`file:line`, repo-relative).
 - **`billing_model`** decides how a saving can arise:
   - `metered` uses `metered_reduction`: units removed (from a query) or a stated fraction, priced at the marginal rate.
-  - `provisioned` uses `step_down`: a smaller `target_sku`, only with a cited `headroom_query`. Otherwise the method is `none`, meaning "performance only, $0".
+  - `provisioned` uses `step_down`: a smaller `target_sku`, only with a cited `headroom_query` that reads the resource's `utilisation`. Otherwise the method is `none`, meaning "performance only, $0".
   - `per_seat` uses `seat_removal`, with a `seats_query`.
   - metered-apis claims are always `metered`, and saas-seats claims are always `per_seat`.
 - **Evidence class:**
