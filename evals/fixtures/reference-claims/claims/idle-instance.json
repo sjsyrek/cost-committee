@@ -1,0 +1,28 @@
+{
+  "schema_version": "claim/1",
+  "id": "idle-instance",
+  "seat": "compute",
+  "component": "batch-legacy EC2 instance",
+  "billing_model": "metered",
+  "line_items": [
+    "cur:AmazonEC2:USE1-BoxUsage:m5.large/i-0b0b000000batch1"
+  ],
+  "evidence_class": "derived",
+  "queries": [
+    "queries/idle-instance-hours.json"
+  ],
+  "code_locations": [
+    {
+      "file": "app/infra/main.tf",
+      "line": 23
+    }
+  ],
+  "saving": {
+    "method": "metered_reduction",
+    "units_removed_query": "queries/idle-instance-hours.json"
+  },
+  "proposed_change": "Terminate batch-legacy: nothing deploys to it and CPU averages 0.4%.",
+  "effort": "low",
+  "trade_off": "None; the instance runs no workload.",
+  "confidence": "high"
+}

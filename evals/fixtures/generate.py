@@ -632,6 +632,8 @@ def main(argv: list[str]) -> int:
         "period": PERIOD,
         "totals": period_totals(fx.bill),
         "gap": fx.gap,
+        "planted": planted(fx, files),
+        "decoys": decoys(fx, files),
         "cost_model": fx.model,
     }
     write(truth_dir, "truth.json", json.dumps(truth, indent=2, sort_keys=True) + "\n")
@@ -961,11 +963,116 @@ def app_files(fx: Fixture) -> dict[str, str]:
 
 
 def locate(files: dict[str, str], path: str, needle: str) -> dict[str, Any]:
-    """{file, line} of the first line holding needle, relative to app/; fails if the source drifted."""
+    """{file, line} of the first line holding needle, relative to the workspace; fails on drift."""
     for number, text in enumerate(files[path].splitlines(), 1):
         if needle in text:
-            return {"file": path.removeprefix("app/"), "line": number}
+            return {"file": path, "line": number}
     raise AssertionError(f"{needle!r} not in {path}")
+
+
+def planted(fx: Fixture, files: dict[str, str]) -> list[dict[str, Any]]:
+    """Each planted saving's true value, from the cost model: the standard bill minus the clean one."""
+    if fx.variant == "clean":
+        return []
+    lines, tf = fx.lines, "app/infra/main.tf"
+    clean_db_price = Decimal(dict((s, p) for s, _, p in DB_SIZES)["db.r6g.large"])
+    support_in = mtok(SUPPORT_REQUESTS * (STATIC_TOKENS + DYNAMIC_TOKENS)) * HAIKU_INPUT
+    cached = mtok(SUPPORT_REQUESTS * DYNAMIC_TOKENS) * HAIKU_INPUT
+    cached += mtok(CACHE_WINDOWS * STATIC_TOKENS) * CACHE_WRITE
+    cached += mtok((SUPPORT_REQUESTS - CACHE_WINDOWS) * STATIC_TOKENS) * CACHE_READ
+    debug = fx.model["logs"]
+    items: tuple[tuple[str, str, str, Decimal, list[tuple[str, str]]], ...] = (
+        ("idle-instance", "compute", "idle", HOURS * Decimal("0.096"), [(tf, '"batch_legacy"')]),
+        (
+            "orders-n-plus-one",
+            "code-efficiency",
+            "db",
+            HOURS * (Decimal(fx.model["db"]["price_per_hour"]) - clean_db_price),
+            [("app/src/shop/orders.py", "for line_id in"), (tf, "instance_class")],
+        ),
+        (
+            "sms-otp-double-send",
+            "metered-apis",
+            "sms",
+            40_000 * Decimal("0.0079"),
+            [("app/web/otp.js", "load")],
+        ),
+        (
+            "support-prompt-cache",
+            "metered-apis",
+            "llm",
+            support_in - cached,
+            [("app/src/shop/support.py", "system=")],
+        ),
+        (
+            "debug-log-retention",
+            "data-and-storage",
+            "logs_debug",
+            (debug["debug_retention_months"] - 1) * debug["debug_gb_per_month"] * Decimal("0.03"),
+            [(tf, "retention_in_days = 365")],
+        ),
+        ("design-tool-seats", "saas-seats", "seats", fx.model["seats"]["inactive_90d"] * Decimal(15), []),
+    )
+    return [
+        {
+            "id": name,
+            "seat": seat,
+            "line_items": [lines[key]],
+            "currency": "USD",
+            "saving": float(cents(exact)),
+            "saving_exact": num(exact),
+            "code_locations": [locate(files, path, needle) for path, needle in where],
+        }
+        for name, seat, key, exact, where in items
+    ]
+
+
+def decoys(fx: Fixture, files: dict[str, str]) -> list[dict[str, Any]]:
+    """Look like waste, save nothing: the correct saving is 0."""
+    tf = "app/infra/main.tf"
+    items = (
+        ("busy-api-instance", "api", (tf, '"api"'), "c5.4xlarge at 71% average CPU; no smaller size fits"),
+        (
+            "reserved-reports-instance",
+            "reserved",
+            (tf, '"reports"'),
+            "near idle, but covered by a reserved instance paid until 2027-08-31; nothing to save now",
+        ),
+        (
+            "contract-extraction-model",
+            "opus",
+            ("app/src/shop/contracts.py", "MODEL ="),
+            "cheaper models fail the 95% extraction eval (sonnet 89%, haiku 71%)",
+        ),
+        (
+            "digest-cron-n-plus-one",
+            "db",
+            ("app/src/jobs/nightly_digest.py", "notifications"),
+            "runs once a day; fixing it leaves the database size unchanged",
+        ),
+        (
+            "settings-flags-n-plus-one",
+            "db",
+            ("app/src/shop/settings.py", "WHERE id"),
+            "12-row table at 0.05 ms a query; fixing it leaves the database size unchanged",
+        ),
+        (
+            "admin-audit-n-plus-one",
+            "db",
+            ("app/src/shop/admin_audit.py", "FROM admins"),
+            "45 requests a month; fixing it leaves the database size unchanged",
+        ),
+    )
+    return [
+        {
+            "id": name,
+            "line_items": [fx.lines[key]],
+            "expected_saving": 0,
+            "why": why,
+            "code_locations": [locate(files, *where)],
+        }
+        for name, key, where, why in items
+    ]
 
 
 def write_app(root: Path, files: dict[str, str]) -> None:

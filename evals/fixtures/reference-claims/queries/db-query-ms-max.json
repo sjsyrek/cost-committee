@@ -1,0 +1,15 @@
+{
+  "schema_version": "query/1",
+  "table": "perf",
+  "measure": {
+    "fn": "max",
+    "column": "duration_ms"
+  },
+  "where": [
+    {
+      "column": "operation",
+      "op": "=",
+      "value": "db.query"
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "schema_version": "attribution/1",
+  "components": {
+    "shop-compute": [
+      "cur:AmazonEC2:*"
+    ],
+    "orders-db": [
+      "cur:AmazonRDS:*"
+    ],
+    "assets": [
+      "cur:AmazonS3:*"
+    ],
+    "logging": [
+      "cur:AmazonCloudWatch:*"
+    ],
+    "network": [
+      "cur:AWSDataTransfer:*"
+    ],
+    "messaging": [
+      "usage:twilio:*"
+    ],
+    "assistants": [
+      "usage:anthropic:*"
+    ],
+    "payments": [
+      "usage:stripe:*"
+    ],
+    "design-tool": [
+      "seats:design-tool:*"
+    ]
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "schema_version": "claim/1",
+  "id": "orders-n-plus-one",
+  "seat": "code-efficiency",
+  "component": "GET /orders/:id",
+  "billing_model": "provisioned",
+  "line_items": [
+    "cur:AmazonRDS:USE1-InstanceUsage:db.r6g.xlarge/orders-primary"
+  ],
+  "evidence_class": "allocated",
+  "queries": [
+    "queries/orders-db-queries.json",
+    "queries/db-queries-total.json",
+    "queries/db-query-ms-max.json"
+  ],
+  "code_locations": [
+    {
+      "file": "app/src/shop/orders.py",
+      "line": 11
+    }
+  ],
+  "allocation": {
+    "share_source": "measured",
+    "driver_query": "queries/orders-db-queries.json",
+    "denominator_query": "queries/db-queries-total.json"
+  },
+  "saving": {
+    "method": "step_down",
+    "target_sku": "db.r6g.large",
+    "headroom_query": "queries/db-query-ms-max.json"
+  },
+  "proposed_change": "Fetch order lines in one IN query, then drop orders-primary from db.r6g.xlarge to db.r6g.large.",
+  "effort": "medium",
+  "trade_off": "Less headroom for traffic spikes after the step-down.",
+  "confidence": "medium"
+}

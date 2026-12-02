@@ -1,0 +1,15 @@
+{
+  "schema_version": "query/1",
+  "table": "cost_lines",
+  "measure": {
+    "fn": "sum",
+    "column": "cost"
+  },
+  "where": [
+    {
+      "column": "line_id",
+      "op": "=",
+      "value": "cur:AmazonEC2:USE1-BoxUsage:c5.4xlarge/i-0a11ce0000000api"
+    }
+  ]
+}

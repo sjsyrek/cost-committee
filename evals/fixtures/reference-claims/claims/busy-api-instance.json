@@ -1,0 +1,27 @@
+{
+  "schema_version": "claim/1",
+  "id": "busy-api-instance",
+  "seat": "compute",
+  "component": "api EC2 instance",
+  "billing_model": "provisioned",
+  "line_items": [
+    "cur:AmazonEC2:USE1-BoxUsage:c5.4xlarge/i-0a11ce0000000api"
+  ],
+  "evidence_class": "measured",
+  "queries": [
+    "queries/api-instance-cost.json"
+  ],
+  "code_locations": [
+    {
+      "file": "app/infra/main.tf",
+      "line": 14
+    }
+  ],
+  "saving": {
+    "method": "none"
+  },
+  "proposed_change": "Keep api at c5.4xlarge: average CPU 71%, p95 88%.",
+  "effort": "low",
+  "trade_off": "",
+  "confidence": "high"
+}

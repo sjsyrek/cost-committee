@@ -1,0 +1,27 @@
+{
+  "schema_version": "claim/1",
+  "id": "contract-extraction-model",
+  "seat": "metered-apis",
+  "component": "POST /contracts/extract",
+  "billing_model": "metered",
+  "line_items": [
+    "usage:anthropic:2026-11:claude-opus-input"
+  ],
+  "evidence_class": "measured",
+  "queries": [
+    "queries/opus-input-mtok.json"
+  ],
+  "code_locations": [
+    {
+      "file": "app/src/shop/contracts.py",
+      "line": 10
+    }
+  ],
+  "saving": {
+    "method": "none"
+  },
+  "proposed_change": "Keep claude-opus-4-5: sonnet (89%) and haiku (71%) fail the 95% extraction eval.",
+  "effort": "low",
+  "trade_off": "",
+  "confidence": "high"
+}

@@ -1,0 +1,15 @@
+{
+  "schema_version": "query/1",
+  "table": "perf",
+  "measure": {
+    "fn": "sum",
+    "column": "count"
+  },
+  "where": [
+    {
+      "column": "operation",
+      "op": "=",
+      "value": "twilio.messages.create"
+    }
+  ]
+}

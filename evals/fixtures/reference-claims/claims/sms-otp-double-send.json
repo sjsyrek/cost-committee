@@ -1,0 +1,29 @@
+{
+  "schema_version": "claim/1",
+  "id": "sms-otp-double-send",
+  "seat": "metered-apis",
+  "component": "OTP page",
+  "billing_model": "metered",
+  "line_items": [
+    "usage:twilio:2026-11:sms-outbound-us"
+  ],
+  "evidence_class": "derived",
+  "queries": [
+    "queries/sms-sends-total.json",
+    "queries/otp-auto-sends.json"
+  ],
+  "code_locations": [
+    {
+      "file": "app/web/otp.js",
+      "line": 2
+    }
+  ],
+  "saving": {
+    "method": "metered_reduction",
+    "units_removed_query": "queries/otp-auto-sends.json"
+  },
+  "proposed_change": "Stop web/otp.js sending a second code on page load; login already sent one.",
+  "effort": "low",
+  "trade_off": "None; the resend button still works.",
+  "confidence": "high"
+}

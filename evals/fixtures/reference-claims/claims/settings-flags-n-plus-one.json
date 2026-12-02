@@ -1,0 +1,33 @@
+{
+  "schema_version": "claim/1",
+  "id": "settings-flags-n-plus-one",
+  "seat": "code-efficiency",
+  "component": "GET /settings",
+  "billing_model": "provisioned",
+  "line_items": [
+    "cur:AmazonRDS:USE1-InstanceUsage:db.r6g.xlarge/orders-primary"
+  ],
+  "evidence_class": "allocated",
+  "queries": [
+    "queries/settings-flags-db-queries.json",
+    "queries/db-queries-total.json"
+  ],
+  "code_locations": [
+    {
+      "file": "app/src/shop/settings.py",
+      "line": 11
+    }
+  ],
+  "allocation": {
+    "share_source": "measured",
+    "driver_query": "queries/settings-flags-db-queries.json",
+    "denominator_query": "queries/db-queries-total.json"
+  },
+  "saving": {
+    "method": "none"
+  },
+  "proposed_change": "Leave the N+1 in GET /settings: its share of database load is too small to change the instance size.",
+  "effort": "low",
+  "trade_off": "",
+  "confidence": "high"
+}

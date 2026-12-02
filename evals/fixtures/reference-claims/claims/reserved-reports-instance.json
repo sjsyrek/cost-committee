@@ -1,0 +1,31 @@
+{
+  "schema_version": "claim/1",
+  "id": "reserved-reports-instance",
+  "seat": "compute",
+  "component": "reports EC2 instance",
+  "billing_model": "provisioned",
+  "line_items": [
+    "cur:AmazonEC2:USE1-HeavyUsage:m5.xlarge/i-0c0c00000report1"
+  ],
+  "evidence_class": "measured",
+  "queries": [
+    "queries/reports-instance-cost.json"
+  ],
+  "code_locations": [
+    {
+      "file": "app/infra/main.tf",
+      "line": 32
+    }
+  ],
+  "saving": {
+    "method": "none"
+  },
+  "commitment": {
+    "kind": "reserved_instance",
+    "renewal_date": "2027-09-01"
+  },
+  "proposed_change": "Keep reports until its reservation ends; revisit at renewal.",
+  "effort": "low",
+  "trade_off": "",
+  "confidence": "high"
+}

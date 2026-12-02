@@ -1,0 +1,19 @@
+{
+  "schema_version": "query/1",
+  "table": "seats",
+  "measure": {
+    "fn": "count"
+  },
+  "where": [
+    {
+      "column": "product",
+      "op": "=",
+      "value": "design-tool"
+    },
+    {
+      "column": "days_inactive",
+      "op": ">=",
+      "value": 90
+    }
+  ]
+}

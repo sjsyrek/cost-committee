@@ -1,0 +1,29 @@
+{
+  "schema_version": "claim/1",
+  "id": "support-prompt-cache",
+  "seat": "metered-apis",
+  "component": "POST /support/answer",
+  "billing_model": "metered",
+  "line_items": [
+    "usage:anthropic:2026-11:claude-haiku-input"
+  ],
+  "evidence_class": "estimated",
+  "queries": [
+    "queries/support-input-mtok.json"
+  ],
+  "code_locations": [
+    {
+      "file": "app/src/shop/support.py",
+      "line": 114
+    }
+  ],
+  "saving": {
+    "method": "metered_reduction",
+    "reduction_fraction": 0.757964,
+    "assumption": "4,000 of 4,400 input tokens are a static system prompt; cached reads cost 10% and one 1.25x write per 5-minute window, net 75.7964% of input cost."
+  },
+  "proposed_change": "Mark SUPPORT_POLICY with cache_control so the static prompt is read from cache.",
+  "effort": "low",
+  "trade_off": "Prompt edits invalidate the cache for one window.",
+  "confidence": "high"
+}

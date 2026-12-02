@@ -1,0 +1,15 @@
+{
+  "schema_version": "query/1",
+  "table": "cost_lines",
+  "measure": {
+    "fn": "sum",
+    "column": "quantity"
+  },
+  "where": [
+    {
+      "column": "line_id",
+      "op": "=",
+      "value": "cur:AmazonCloudWatch:USE1-TimedStorage-ByteHrs/app-debug"
+    }
+  ]
+}

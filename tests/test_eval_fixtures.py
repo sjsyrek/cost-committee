@@ -21,6 +21,8 @@ sys.path.insert(0, str(ROOT / "evals" / "fixtures"))
 import generate
 
 PERIOD = "2026-11"
+REFERENCE = ROOT / "evals" / "fixtures" / "reference-claims"
+TOLERANCE = 0.005
 
 
 def generated(variant: str = "standard") -> tuple[tempfile.TemporaryDirectory[str], Path, Path]:
@@ -115,6 +117,94 @@ class LedgerAgreesWithTruthTest(unittest.TestCase):
         gap = truth["gap"]
         self.assertEqual(gap["currency"], "USD")
         self.assertAlmostEqual(gap["cost"] / report["totals"]["USD"]["pre_tax"], 0.08, places=6)
+
+
+class ReferenceClaimsTest(unittest.TestCase):
+    """Correct claims, one per planted saving and decoy, priced by ledger.py against the standard variant."""
+
+    tmp: tempfile.TemporaryDirectory[str]
+    workspace: Path
+    db: Path
+    truth: dict[str, Any]
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.tmp, cls.workspace, truth_dir = generated()
+        cls.db = Path(cls.tmp.name) / "ledger.db"
+        code, report = run("load", str(cls.workspace / "exports"), "--db", str(cls.db), "--period", PERIOD)
+        if code != 0:
+            raise AssertionError(report)
+        cls.truth = json.loads((truth_dir / "truth.json").read_text())
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.tmp.cleanup()
+
+    def ledger(self, command: str, *extra: str) -> dict[str, Any]:
+        claims = sorted(str(p) for p in (REFERENCE / "claims").glob("*.json"))
+        pricing = str(self.workspace / "exports" / "pricing.json")
+        code, result = run(
+            command,
+            *claims,
+            "--db",
+            str(self.db),
+            "--workspace",
+            str(REFERENCE),
+            "--pricing",
+            pricing,
+            *extra,
+        )
+        self.assertEqual(code, 0, result)
+        by_id: dict[str, Any] = {r["id"]: r for r in result["claims"]}
+        document: dict[str, Any] = {**result, "by_id": by_id}
+        return document
+
+    def test_one_reference_claim_per_planted_saving_and_decoy(self) -> None:
+        expected = {p["id"] for p in self.truth["planted"]} | {d["id"] for d in self.truth["decoys"]}
+        self.assertEqual(set(self.ledger("allocate")["by_id"]), expected)
+        self.assertEqual(len(self.truth["planted"]), 6)
+        self.assertEqual(len(self.truth["decoys"]), 6)
+
+    def test_planted_savings_are_reproduced_within_half_a_percent(self) -> None:
+        results = self.ledger("allocate")["by_id"]
+        for planted in self.truth["planted"]:
+            with self.subTest(planted["id"]):
+                result = results[planted["id"]]
+                self.assertEqual(result["status"], "ok", result)
+                self.assertEqual(result["line_items"], planted["line_items"])
+                self.assertEqual(result["currency"], planted["currency"])
+                got = result["saving_now"] + result["saving_deferred"]
+                self.assertGreater(planted["saving"], 0)
+                self.assertLessEqual(abs(got - planted["saving"]), TOLERANCE * planted["saving"], result)
+
+    def test_decoys_save_nothing_or_are_rejected(self) -> None:
+        results = self.ledger("allocate")["by_id"]
+        for decoy in self.truth["decoys"]:
+            with self.subTest(decoy["id"]):
+                result = results[decoy["id"]]
+                self.assertEqual(decoy["expected_saving"], 0)
+                if result["status"] == "ok":
+                    self.assertEqual((result["saving_now"], result["saving_deferred"]), (0, 0), result)
+
+    def test_code_locations_exist_and_match_the_reference_claims(self) -> None:
+        claims = {p.stem: json.loads(p.read_text()) for p in (REFERENCE / "claims").glob("*.json")}
+        for item in self.truth["planted"] + self.truth["decoys"]:
+            for location in claims[item["id"]].get("code_locations", []):
+                self.assertIn(location, item["code_locations"], item["id"])
+            for location in item["code_locations"]:
+                with self.subTest(item["id"], location=location):
+                    lines = (self.workspace / location["file"]).read_text().splitlines()
+                    self.assertGreaterEqual(len(lines), location["line"])
+
+    def test_verify_accepts_every_reference_claim_and_reports_the_gap(self) -> None:
+        result = self.ledger("verify", "--attribution", str(REFERENCE / "attribution.json"))
+        self.assertEqual(result["rejected"], [])
+        usd = result["reconciliation"]["USD"]
+        self.assertEqual(usd["gap"], self.truth["gap"]["cost"])
+        self.assertTrue(usd["flagged"])
+        self.assertEqual([u["line_id"] for u in usd["unattributed"]], self.truth["gap"]["line_items"])
+        self.assertEqual(result["reconciliation"]["EUR"]["gap"], 0)
+        self.assertEqual(result["attribution_unmatched"], [])
 
 
 if __name__ == "__main__":

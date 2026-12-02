@@ -1,0 +1,29 @@
+{
+  "schema_version": "claim/1",
+  "id": "debug-log-retention",
+  "seat": "data-and-storage",
+  "component": "app-debug log group",
+  "billing_model": "metered",
+  "line_items": [
+    "cur:AmazonCloudWatch:USE1-TimedStorage-ByteHrs/app-debug"
+  ],
+  "evidence_class": "estimated",
+  "queries": [
+    "queries/debug-log-storage-gb.json"
+  ],
+  "code_locations": [
+    {
+      "file": "app/infra/main.tf",
+      "line": 58
+    }
+  ],
+  "saving": {
+    "method": "metered_reduction",
+    "reduction_fraction": 0.916667,
+    "assumption": "200 GB of debug logs a month kept 365 days holds 12 months; 30 days keeps 1, removing 11/12 of stored GB."
+  },
+  "proposed_change": "Cut app-debug retention from 365 to 30 days.",
+  "effort": "low",
+  "trade_off": "Debug logs older than 30 days are gone.",
+  "confidence": "high"
+}
