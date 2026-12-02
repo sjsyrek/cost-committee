@@ -182,14 +182,14 @@ Every line from an `estimate` file is labelled, so no figure from it can pass as
 
 ## Pricing snapshot (`pricing/1`)
 
-Only the Comptroller fetches prices, from fixed URLs, into one JSON file passed with `--pricing`. Every SKU carries its own date and source.
+Only the Comptroller fetches prices, from the fixed URLs in `pricing-sources.md`, into one JSON file passed with `--pricing`. Every SKU carries its own date and source.
 
 ```json
 {
   "schema_version": "pricing/1",
   "prices": {
-    "db.r6g.xlarge": { "price": 0.48, "unit": "hour", "currency": "USD", "date": "2026-11-30", "source": "https://aws.amazon.com/rds/postgresql/pricing/" },
-    "db.r6g.large":  { "price": 0.24, "unit": "hour", "currency": "USD", "date": "2026-11-30", "source": "https://aws.amazon.com/rds/postgresql/pricing/" }
+    "db.r6g.xlarge": { "price": 0.45, "unit": "hour", "currency": "USD", "date": "2026-12-01", "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/current/us-east-1/index.csv" },
+    "db.r6g.large":  { "price": 0.225, "unit": "hour", "currency": "USD", "date": "2026-12-01", "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/current/us-east-1/index.csv" }
   }
 }
 ```

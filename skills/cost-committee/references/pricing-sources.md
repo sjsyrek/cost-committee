@@ -69,8 +69,10 @@ Read the page with a single fetch and copy one row per SKU. These prices are use
 | Provider | Key | `unit` | `currency` | `date` |
 |---|---|---|---|---|
 | Anthropic | `<model>-<token type>`, matching `map_usage.py` (`claude-sonnet-4-6-input`) | `mtok` | `USD` (stated on the page) | fetch date |
-| OpenAI | `<model>-<input\|cached-input\|output>` | `mtok` | `USD`, recorded as an assumption because the page doesn't name it | fetch date |
+| OpenAI | `<model>-<input\|cached-input\|output>` | `mtok` | `USD`, an assumption (see below) | fetch date |
 | Twilio | `sms-outbound-us`, `mms-outbound-us`, `voice-local-outbound-us`, … | `segment` (SMS, MMS) or `minute` (voice) | `USD` | first day of the "Pricing current as of" month |
 | Google Maps Platform | the SKU name, lower case with hyphens | `1k-events` | `USD` | fetch date |
+
+**OpenAI currency.** The page shows `$` but never names the currency. Record `USD`, and list "OpenAI prices taken as USD; the pricing page does not name its currency" under *Assumptions and pricing* in the report. Every figure priced from an OpenAI snapshot entry rests on it.
 
 Tiered prices (Google Maps, Twilio volume tiers): take the tier the stated or billed volume reaches, and record which tier in the report's *Assumptions and pricing*.
