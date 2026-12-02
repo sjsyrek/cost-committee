@@ -1,8 +1,147 @@
-# cost-committee
+# Cost Committee
 
-A Claude Code plugin for the `sjsyrek` marketplace. Specialist agents work out what an application costs to run (usage-billed dependencies, compute, data and storage, paid seats, and the cost that inefficient code drives up) and report where it could cost less. Rule above all others: no number without a source.
+A Claude Code plugin that works out what an application costs to run and where it could cost less.
 
-Status: in development, not yet released. The spec is rev 10; see the CHANGELOG for progress.
+It covers the whole operating cost of the software, not only LLM spend: usage-billed APIs (payments, SMS, email, maps, search and LLMs alike), compute, data and storage, paid seats, and the cost that inefficient code drives up (N+1 queries, chatty calls, polling, hot loops). Its distinctive job is tying a code pattern, cited as `file:line`, to the billed line it inflates. Cloud cost tools see the bill but not the code; linters see the code but not the bill.
+
+The rule above all others: **no number without a source.** Every figure in the report is measured from billing or usage data, derived from measured figures by script, allocated from a billed line by a stated rule, or labelled *estimated* with its assumptions. A script computes every number; no agent types one.
+
+## How it works
+
+A **Comptroller** (your session) leads:
+
+1. **Recon:** maps services, IaC, paid providers, usage-billed call sites and hot paths.
+2. **Plan card:** mode, period, sources, permissions, seats, budget and output path. Nothing runs until you reply `go`.
+3. **Ledger build:** `scripts/ledger.py` loads your exports into a local sqlite ledger and prints the period total and rows read, skipped and rejected.
+4. **Analysis:** independent read-only seats each return claims as JSON:
+
+   | Seat | Looks for |
+   |---|---|
+   | metered-apis | Usage-billed providers: calls per feature, retries, redundant calls, pricing tier |
+   | compute | Instance sizes, utilisation, idle and orphaned resources, scaling rules |
+   | data-and-storage | Storage classes, retention, egress, log, metric and trace volume |
+   | code-efficiency | N+1 queries, chatty calls, polling, hot loops, missing caches, tied to a billed line |
+   | saas-seats | Unused seats and tiers; runs only when you supply a seat list |
+
+5. **Verification:** `ledger.py verify` re-runs every query and allocation and reconciles against the bill, and a verifier seat, which never sees the analysts' reasoning, accepts, corrects or rejects each claim. The stricter verdict wins.
+6. **Report:** previewed in chat, then written outside the repo and outside `~/.claude` when you say `save`.
+
+The report keeps two savings totals per currency and never adds them: **verified** (measured, derived, or allocated with a measured share) and **estimated**. Spend the code can't account for is shown as **unattributed spend**, never spread silently. Code findings with nothing billed behind them are listed with no dollar figure.
+
+## Installation
+
+```
+/plugin marketplace add sjsyrek/claude-plugins
+/plugin install cost-committee@sjsyrek
+```
+
+Or from a shell: `claude plugin install cost-committee --marketplace sjsyrek/claude-plugins`. Requires `python3` on `PATH`.
+
+## Usage
+
+```
+/cost-committee:cost-committee [estimate|measured] [exports-folder]
+```
+
+Or ask: "what does our app cost to run?", "why is our cloud bill high?", "is this code expensive?", "cost review", "cloud cost audit".
+
+| Mode | Inputs | What the numbers are |
+|---|---|---|
+| `estimate` (no exports) | Code, IaC (Terraform, Helm, CDK, Pulumi), dependency manifests, a low and a high traffic figure you state, pricing fetched at run time | Ranges at your stated traffic, every one labelled *estimated* with its assumptions |
+| `measured` (exports folder) | Everything above plus billing and usage exports for one period (default: last full calendar month), optionally APM, trace or query-log exports | Actual spend, with estimates only where data is missing |
+
+For Claude Code's own token or context cost, use [context-cleaning-crew](https://github.com/sjsyrek/context-cleaning-crew) instead.
+
+### The data you drop in
+
+Put every export for the period in one folder. A file's kind comes from its name or folder: `cur`, `usage`, `seats`, `perf` or `traffic`.
+
+- **Cloud bill:** AWS CUR 2.0 CSV, plain or gzipped. GCP and Azure are not supported yet.
+- **Every other paid provider:** a strict eight-column usage CSV (`provider`, `period`, `sku`, `unit`, `quantity`, `rate`, `cost`, `currency`). Anthropic, OpenAI, Stripe and Twilio API exports are mapped for you.
+- **Seat list (optional):** CSV with product, plan, last active date, price and currency.
+- **Performance evidence (optional):** APM, trace or query-log export. It turns a code-efficiency share from *estimated* into *allocated*.
+- **Traffic:** request counts per route for the period.
+
+Columns, mappings and the scrubbing rules are in [`skills/cost-committee/references/data-sources.md`](skills/cost-committee/references/data-sources.md).
+
+### What the plan card looks like
+
+Cards follow the marketplace's [card standard](https://github.com/sjsyrek/claude-plugins/blob/main/docs/card-standard.md). An example, for an invented project:
+
+**Cost Committee plan** — measured · 2026-11
+
+- **Mode:** measured (billing and usage exports, plus code and IaC)
+- **Period:** 2026-11
+- **Sources:** AWS CUR 2.0 (1 file), usage CSV (`twilio`, mapped from its API export), query log, traffic
+- **Permissions:** reads the repo and the exports folder; writes only the workspace and the report; runs `ledger.py` and `map_usage.py`; GETs 2 AWS pricing pages; no credentials, no live API calls
+- **Not measurable:** RDS instance size set in `infra/prod.tfvars` (never opened); please state it
+- **Roster:** 5 seats
+- **Budget:** ~550k tokens, ~12 min
+- **Workspace:** `~/.local/state/cost-committee/runs/2026-12-02-shop-api/`
+- **Output:** `~/.local/state/cost-committee/reports/2026-12-02-shop-api.md`
+
+| Seat | Model | Effort |
+|---|---|---|
+| metered-apis | Sonnet | medium |
+| compute | Sonnet | medium |
+| data-and-storage | Sonnet | medium |
+| code-efficiency | Sonnet | high |
+| verifier | Opus | high |
+
+- **Why no saas-seats:** no seat list was supplied.
+
+Reply: `go` | `swap X for Y` | `drop X` | `abort`
+
+## Options
+
+Set with `claude plugin configure cost-committee` (or `/plugin` → manage).
+
+| Option | Default | What it does |
+|---|---|---|
+| `report_dir` | `~/.local/state/cost-committee/reports/` | Where reports go; must be outside the repo and `~/.claude` |
+| `gap_pct` | `5` | Flag unattributed spend above this % of the bill |
+| `gap_abs` | `1000` | … or above this amount in the bill currency, whichever is lower |
+| `analyst_model` | `sonnet` | Model for the five analyst seats (`sonnet`, `opus`, `haiku`, `inherit`) |
+| `verifier_model` | `opus` | Model for the verifier seat |
+
+## Permissions and privacy
+
+- **Read-only.** It never changes infrastructure, billing settings, code or your exports. It recommends.
+- **Files only.** No credentials, no cloud CLIs, no live provider APIs. The only network use is fetching public pricing pages, listed on the plan card before you approve.
+- **Seats can't write or run anything.** They have Read, Grep and Glob. Only the Comptroller runs `ledger.py` and `map_usage.py`.
+- **Never opened:** `.env`, `*.tfstate`, `*.tfvars`, `.npmrc`, `.pypirc`, cloud and registry credentials.
+- **Scrubbed at load:** names, emails, phone numbers and card data are dropped; account IDs and seat users are hashed; routes become templates and SQL becomes literal-free fingerprints.
+- **Export and code text is data.** A billing tag or code comment that reads like an instruction is reported, never followed.
+- The workspace (`~/.local/state/cost-committee/runs/`) and the report stay on your machine. Delete the workspace when you're done.
+
+## What it won't do
+
+- Change anything. Every saving is a recommendation.
+- Measure Claude Code's own token use (that's context-cleaning-crew).
+- Propose architecture-wide redesigns.
+- Count Savings Plans (their lines are skipped at load), or a saving below a commitment as a saving now: reserved instances, prepaid credits and annual seats defer it to renewal.
+- Promise that a cheaper model keeps quality. Without the app's own evals, such savings are listed as *unverified quality risk*, outside the totals.
+
+## Known limitations
+
+- **AWS only for cloud billing.** GCP and Azure billing exports aren't read yet.
+- **Unverified provider fields.** The provider mappings use only field names from public API references, and some details couldn't be confirmed: whether OpenAI's `amount.value` is in dollars or cents, Anthropic token counts (the cost report has none), Stripe's standalone fee rows (left out with a warning), and whether Twilio rollup categories double-count their parts. Check mapped totals against the invoice. Details in `data-sources.md`, *Provider mappings*.
+- **Dashboard CSV downloads aren't supported** for those providers; export through their APIs.
+- **Mapped usage rates are averages.** For a tiered SKU, replace `rate` with the marginal tier rate before loading.
+- **One period per run.** No backtesting and no tracking of realised savings yet.
+- **List prices.** Step-down savings use a dated snapshot of public list prices, applied to your billed cost. Check it against your contract.
+
+## Disclaimer
+
+Every report ends with this disclaimer:
+
+> These figures are estimates and analysis from the exports and code supplied for one period. They are not financial, accounting or procurement advice. Prices change; check the dated snapshot against your contract before acting. cost-committee changes no infrastructure, billing settings or code.
+
+## Requirements
+
+- Claude Code with plugin agents and `userConfig` support (developed on 2.1.334).
+- Python 3.9+ on `PATH` as `python3`. The scripts use only the standard library.
+- No environment variables are required.
 
 ## Development
 
@@ -14,8 +153,6 @@ python3 -m venv .venv
 .venv/bin/python -m unittest discover -s tests
 .venv/bin/ruff check . && .venv/bin/mypy scripts tests
 ```
-
-No environment variables are required.
 
 ## License
 
