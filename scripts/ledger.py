@@ -583,7 +583,8 @@ def price_claim(con: sqlite3.Connection, claim: Any, workspace: Path, pricing: A
 def allocate(
     con: sqlite3.Connection, paths: list[Path], workspace: Path, pricing: Any
 ) -> list[dict[str, Any]]:
-    """Price every claim, then reject every claim on a line whose shares add up to more than 100%."""
+    """Price every claim. On a line whose shares (1 without an allocation) exceed 100%, keep the claim with
+    the largest saving (ties by id) and reject the rest."""
     results: list[dict[str, Any]] = []
     claims: list[Any] = []
     for path in paths:
@@ -599,20 +600,20 @@ def allocate(
             result |= {"status": "rejected", "reason": str(error)}
         results.append(result)
         claims.append(claim)
-    shares: dict[str, list[tuple[float, dict[str, Any]]]] = {}
+    lines: dict[str, list[tuple[float, dict[str, Any]]]] = {}
     for claim, result in zip(claims, results):
-        if result["status"] == "ok" and "allocation" in claim:
+        if result["status"] == "ok":
+            share = result["share"] if "allocation" in claim else 1.0
             for lid in claim["line_items"]:
-                shares.setdefault(lid, []).append((result["share"], result))
-    for lid, entries in shares.items():
-        total = sum(share for share, _ in entries)
-        if total > 1 + EPSILON:
-            ids = ", ".join(str(r["id"]) for _, r in entries)
-            for _, result in entries:
-                result["status"], result["reason"] = (
-                    "rejected",
-                    f"{lid} is allocated {total:.0%} across {ids}",
-                )
+                lines.setdefault(lid, []).append((share, result))
+    for lid, entries in lines.items():
+        live = [(share, r) for share, r in entries if r["status"] == "ok"]
+        if sum(share for share, _ in live) > 1 + EPSILON:
+            ranked = sorted(
+                (r for _, r in live), key=lambda r: (-(r["saving_now"] + r["saving_deferred"]), r["id"])
+            )
+            for result in ranked[1:]:
+                result["status"], result["reason"] = "rejected", f"overlaps {ranked[0]['id']} on {lid}"
     return results
 
 

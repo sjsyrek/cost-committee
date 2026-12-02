@@ -92,11 +92,11 @@ class VerdictTest(VerifyTestCase):
         result = self.verify([first, second, claim("sms-otp-resend")])
         self.assertEqual(
             self.verdicts(result),
-            {"orders-n-plus-one": "rejected", "orders-again": "rejected", "sms-otp-resend": "accepted"},
+            {"orders-n-plus-one": "rejected", "orders-again": "accepted", "sms-otp-resend": "accepted"},
         )
-        self.assertIn("allocated 120%", result["claims"][0]["reason"])
-        self.assertEqual(result["totals"]["USD"]["verified"]["saving_now"], 76.17)
-        self.assertEqual(result["rejected"], ["orders-n-plus-one", "orders-again"])
+        self.assertIn("overlaps orders-again on cur:", result["claims"][0]["reason"])
+        self.assertEqual(result["totals"]["USD"]["verified"]["saving_now"], 256.17)
+        self.assertEqual(result["rejected"], ["orders-n-plus-one"])
 
 
 class ReconciliationTest(VerifyTestCase):

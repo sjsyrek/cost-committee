@@ -188,14 +188,24 @@ class SplitRuleTest(AllocateTestCase):
 
 
 class HundredPercentTest(AllocateTestCase):
-    def test_line_allocated_over_100_percent_rejects_every_claim_sharing_it(self) -> None:
+    def test_over_100_percent_keeps_the_largest_saving_and_rejects_the_rest(self) -> None:
         first = claim("orders-n-plus-one")
         second = copy.deepcopy(first)
         second["id"] = "orders-n-plus-one-again"
-        results = self.allocate(first, second)
-        self.assertEqual([r["status"] for r in results["claims"]], ["rejected", "rejected"])
-        self.assertIn(f"{RDS} is allocated 120%", results["claims"][0]["reason"])
-        self.assertEqual(results["totals"], {})
+        results = self.allocate(second, first)
+        self.assertEqual([r["status"] for r in results["claims"]], ["rejected", "ok"])
+        self.assertEqual(results["claims"][0]["reason"], f"overlaps orders-n-plus-one on {RDS}")
+        self.assertEqual(results["totals"]["USD"]["verified"]["saving_now"], 180.0)
+
+    def test_a_claim_without_allocation_counts_as_the_whole_line(self) -> None:
+        cheap = claim("sms-otp-resend")
+        broad = copy.deepcopy(cheap)
+        broad["id"] = "sms-broad"
+        broad["queries"].append("queries/geocode-total.json")
+        broad["saving"]["units_removed_query"] = "queries/geocode-total.json"
+        results = self.allocate(cheap, broad)["claims"]
+        self.assertEqual([r["status"] for r in results], ["rejected", "ok"])
+        self.assertEqual(results[0]["reason"], "overlaps sms-broad on usage:twilio:2026-11:sms-outbound-us")
 
     def test_shares_up_to_100_percent_are_fine(self) -> None:
         first = claim("status-polling")

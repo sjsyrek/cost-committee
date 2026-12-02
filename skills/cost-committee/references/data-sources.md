@@ -116,7 +116,7 @@ Every query a claim references must also be listed in `queries`, and every liste
 - **metered** (`metered_reduction`): units removed × the line's marginal rate. Units come from `units_removed_query` (one line item only) or `reduction_fraction` × share × the line's quantity.
 - **provisioned** (`step_down`): line cost × (1 − target price ÷ current price), both from the pricing snapshot, so the billed rate and its discounts carry through. It needs a headroom query that returns a number; otherwise, and for `none`, the saving is "performance only", 0.
 - **per_seat** (`seat_removal`): seats from `seats_query` × the line's cost per seat.
-- **Caps and checks.** Each line's saving is capped at that line's cost. Across all claims in one run, a line whose explicit shares add up to more than 100% rejects every claim allocating it.
+- **Caps and checks.** Each line's saving is capped at that line's cost. Across all claims in one run, a claim without an allocation counts as 100% of each line it cites. When a line's shares add up to more than 100%, the claim with the largest saving (now plus deferred; ties by id, ascending) stays and the others are rejected: "overlaps <id> on <line>".
 - **Commitments.** `saving_now` is 0 and the saving moves to `saving_deferred`, from `renewal_date`.
 - **Totals.** Per currency, *verified* (measured, derived, allocated) and *estimated* savings, now and deferred, never added together.
 
