@@ -72,3 +72,4 @@ These figures are estimates and analysis from the exports and code supplied for 
 - Each figure shows its evidence class. In estimate mode, show a range when the claims were run at a low and a high stated traffic.
 - A decoy that a seat claimed and the verifier rejected goes under *Rejected*, never in *Savings*.
 - The disclaimer is mandatory and never shortened.
+- **If the verifier seat did not run** (it failed twice), say so at the top of the report. Withhold the savings totals: the headline's two savings columns read "withheld: verifier did not run", and every claim goes under *Rejected and unverified claims* with that reason. Spend in the period, per request or per active user, *Where the money goes* and unattributed spend still come from `verify` and stay in the report.

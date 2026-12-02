@@ -105,7 +105,7 @@ When all seats have returned, write their `json` blocks to the workspace (see du
 
 ## Phase 5 — Verification
 
-Spawn the verifier the same way, with paths to `claims/`, `queries/`, `results/`, `tables/` and `recon.md` and its brief. It never sees the analysts' replies. Post `SPAWN: 1/1 ok | started=[verifier] | failed=[]` (or the failure). If it fails twice, the report says so and lists every claim as unverified, with no savings totals.
+Spawn the verifier the same way, with paths to `claims/`, `queries/`, `results/`, `tables/` and `recon.md` and its brief. It never sees the analysts' replies. Post `SPAWN: 1/1 ok | started=[verifier] | failed=[]` (or the failure). If it fails twice, the report says so and lists every claim as unverified. Withhold only the savings totals: measured period spend, where the money goes and unattributed spend still come from `verify` and stay in the report.
 
 Apply its verdicts: write each `replace_queries` file and `replace_fields` change, drop the claims it rejected, and re-run `query`, `allocate` and `verify` once. Those figures are final. **Each claim's verdict is the stricter of the verifier's and `verify`'s** (rejected over corrected over accepted). Rejected claims leave the totals and go to the appendix with both reasons.
 
