@@ -84,6 +84,11 @@ What the failing runs found:
 - `13`, run 1: the committee claimed 100.00 a month for stopping the DEBUG log stream, which the fixture shipped with no stated reason while truth counts it as needed. Fixture fixed (the code now says on-call replays 30 days of DEBUG). Run 2 claimed 19.74 against a 60.45 noise bound; its one failure was a grader too strict about an unnumbered note with no money figure, fixed and regraded.
 - Building the runner showed that a second run on the same day reused the first run's workspace and claims. Fixed in the plugin (`-2`, `-3`, … suffixes).
 
+## Known and accepted
+
+- `11`'s over-broad units query (every call on `/auth/login`) removes 3× the true duplicate sends, but `ledger.py allocate` caps each saving at its line's cost, so the claimed saving is 2.03× the true one rather than 3×. That's by design: the cap is a ceiling, not a correctness check. The verifier seat still catches the claim, which is what the case grades.
+- Report previews can pick up the invoking user's global output style (see *Gotchas*). The saved report and the graders aren't affected.
+
 ## Gotchas
 
 - `--scaffold` runs the case's bash as you. Only use it on case files you've read.
