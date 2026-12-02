@@ -73,7 +73,7 @@ Cards follow the marketplace's [card standard](https://github.com/sjsyrek/claude
 - **Mode:** measured (billing and usage exports, plus code and IaC)
 - **Period:** 2026-11
 - **Sources:** AWS CUR 2.0 (1 file), usage CSV (`twilio`, mapped from its API export), query log, traffic
-- **Permissions:** reads the repo and the exports folder; writes only the workspace and the report; runs `ledger.py` and `map_usage.py`; downloads the AWS price list for `AmazonRDS` in `us-east-1`; no credentials, no live API calls
+- **Permissions:** reads the repo and the exports folder; writes only the workspace and the report; runs `ledger.py` and `map_usage.py`; downloads the `AmazonRDS` `us-east-1` price list, about 20 MB; no credentials, no live API calls
 - **Not measurable:** RDS instance size set in `infra/prod.tfvars` (never opened); please state it
 - **Roster:** 5 seats
 - **Budget:** ~550k tokens, ~12 min
@@ -131,7 +131,7 @@ Set with `claude plugin configure cost-committee` (or `/plugin` → manage).
 - **One period per run.** No backtesting and no tracking of realised savings yet.
 - **List prices.** Step-down savings use a dated snapshot of public list prices, applied to your billed cost. Check it against your contract.
 - **Few pricing sources.** Prices come only from AWS, Anthropic, OpenAI, Twilio (US) and Google Maps Platform. Stripe's pricing page changes with the visitor's location, so it isn't used. Any other provider is priced only from your bill, and in estimate mode it is listed as not measurable. OpenAI's page doesn't name its currency; the snapshot records USD as an assumption.
-- **Large AWS price files.** A step-down on EC2 downloads the region's EC2 price list, about 300 MB for `us-east-1`, into the workspace.
+- **Large AWS price files.** A step-down is priced from the AWS Price List file for that service and region, downloaded into the workspace: about 300 MB for EC2 in `us-east-1`, about 20 MB for RDS. The plan card names each download and its rough size, and nothing is downloaded until you reply `go`.
 
 ## Disclaimer
 

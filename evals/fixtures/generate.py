@@ -558,8 +558,8 @@ def csv_text(header: tuple[str, ...] | list[str], rows: list[dict[str, str]]) ->
 
 def pricing() -> dict[str, Any]:
     ec2, rds = (
-        "https://aws.amazon.com/ec2/pricing/on-demand/",
-        "https://aws.amazon.com/rds/postgresql/pricing/",
+        "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/current/us-east-1/index.csv",
+        "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/current/us-east-1/index.csv",
     )
     prices = {sku: (Decimal(price), rds) for sku, _, price in DB_SIZES}
     prices |= {

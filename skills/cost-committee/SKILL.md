@@ -51,7 +51,7 @@ Post the card and wait. It follows the plugin family's card standard (`standard:
 - **Mode:** measured (billing and usage exports, plus code and IaC)
 - **Period:** 2026-11
 - **Sources:** AWS CUR 2.0 (1 file), usage CSV (`twilio`, mapped from its API export), seat list (`design-tool`), query log, traffic
-- **Permissions:** reads the repo and the exports folder; writes only the workspace and the report; runs `ledger.py` and `map_usage.py`; downloads the AWS price list for `AmazonRDS` in `us-east-1`; no credentials, no live API calls
+- **Permissions:** reads the repo and the exports folder; writes only the workspace and the report; runs `ledger.py` and `map_usage.py`; downloads the `AmazonRDS` `us-east-1` price list, about 20 MB; no credentials, no live API calls
 - **Not measurable:** RDS instance size set in `infra/prod.tfvars` (never opened); please state it
 - **Roster:** 6 seats
 - **Budget:** ~700k tokens, ~15 min
@@ -76,7 +76,7 @@ Card rules:
 - Title: `**Cost Committee plan** — <mode> · <period>`, with an em dash. In estimate mode the Mode bullet adds the stated traffic and Sources reads "code and IaC only; no exports".
 - Models come from the plugin options: analysts `${user_config.analyst_model}`, verifier `${user_config.verifier_model}` (`inherit` shows as "session model"). Efforts come from each agent's frontmatter.
 - A dropped seat gets a bullet under the table: `- **Why no <seat>:** <reason>`. Budget: about 100k tokens per analyst seat, 150k for the verifier, plus recon.
-- Permissions names every pricing source you will fetch, from `references/pricing-sources.md`. Not measurable lists what the run cannot see; omit it when empty.
+- Permissions names every pricing source you will fetch, from `references/pricing-sources.md`. For each AWS Price List file it names the offer, region and rough size (`AmazonEC2` `us-east-1`, about 300 MB; `AmazonRDS` `us-east-1`, about 20 MB): `go` approves the download. Not measurable lists what the run cannot see; omit it when empty.
 - Output is `${user_config.report_dir}/<yyyy-mm-dd>-<slug>.md`; the workspace is `~/.local/state/cost-committee/runs/<yyyy-mm-dd>-<slug>/`. Both must be outside the repo and outside `~/.claude`. If `report_dir` is inside either, use `~/.local/state/cost-committee/reports/` and say why.
 - Blank line before and after every list and table and before `Reply:`. No boxes or rules. Paths, verbs and placeholders in backticks.
 - The card lists scope, seats and costs, never suspected savings: finding them is the seats' job.
