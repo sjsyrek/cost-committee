@@ -2,7 +2,21 @@
 
 The Comptroller fills this in during step 1 (Recon) and writes it to `<workspace>/recon.md`. Every seat's spawn prompt points to that path. It is the only context the seats share, so keep it specific: paths, line IDs, numbers from the load.
 
-The workspace is a folder outside the repo and outside `~/.claude`, shown on the plan card.
+The workspace is a folder outside the repo and outside `~/.claude`, shown on the plan card. Only the Comptroller writes to it:
+
+```text
+<workspace>/
+├── recon.md            # this brief
+├── ledger.db           # from ledger.py load
+├── pricing.json        # pricing/1 snapshot
+├── attribution.json    # attribution/1 map
+├── tables/             # overview query results for seats
+├── queries/            # query/1 files, copied from seat replies
+├── claims/             # claim/1 files, copied from seat replies
+└── results/            # queries.json (each query's result), allocate.json, verify.json
+```
+
+Seats are read-only agents. Each returns its queries and claims in one fenced `json` block at the end of its reply; the Comptroller writes them to `queries/` and `claims/`, refusing a path that two seats used for different queries, then runs `ledger.py allocate`, `query` for each cited query, and `verify`, and hands `results/` to the verifier seat.
 
 ## Never open
 
