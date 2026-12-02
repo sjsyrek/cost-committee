@@ -69,6 +69,16 @@ class LoadTotalsTest(LoadTestCase):
     def test_unrecognised_files_are_listed_not_read(self) -> None:
         self.assertEqual(self.load()[1]["ignored"], ["notes.txt"])
 
+    def test_hidden_files_and_folders_are_never_read(self) -> None:
+        folder = Path(self.tmp.name) / "hidden"
+        (folder / ".cache").mkdir(parents=True)
+        shutil.copy(EXPORTS / "usage-2026-11.csv", folder / ".cache" / "usage-copy.csv")
+        shutil.copy(EXPORTS / "usage-2026-11.csv", folder / ".usage.csv")
+        shutil.copy(EXPORTS / "usage-2026-11.csv", folder)
+        report = self.load(folder)[1]
+        self.assertEqual([f["file"] for f in report["files"]], ["usage-2026-11.csv"])
+        self.assertEqual(report["ignored"], [])
+
     def test_default_period_is_the_last_full_calendar_month(self) -> None:
         self.assertEqual(ledger.default_period(date(2026, 12, 2)), "2026-11")
         self.assertEqual(ledger.default_period(date(2027, 1, 31)), "2026-12")

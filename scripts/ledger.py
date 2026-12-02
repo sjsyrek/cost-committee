@@ -321,6 +321,7 @@ def load_file(con: sqlite3.Connection, path: Path, kind: str, loader: Loader, ca
 
 
 def money(value: float) -> float:
+    """Round to cents; adding 0.0 turns -0.0 into 0.0."""
     return round(value + 0.0, 2)
 
 
@@ -498,13 +499,13 @@ def raw_savings(
             current = pricing["prices"].get(line["sku"])
             if current is None:
                 continue
-            if (current["currency"], current["unit"]) != (target["currency"], target["unit"]) or current[
-                "currency"
-            ] != line["currency"]:
+            if {current["currency"], target["currency"]} != {line["currency"]} or current["unit"] != target[
+                "unit"
+            ]:
                 raise ClaimError(f"{line['sku']} and {saving['target_sku']} are priced in different units")
             if target["price"] >= current["price"]:
                 raise ClaimError(f"{saving['target_sku']} is not smaller than {line['sku']}")
-            inputs["pricing"] = {line["sku"]: current, saving["target_sku"]: target}
+            inputs.setdefault("pricing", {}).update({line["sku"]: current, saving["target_sku"]: target})
             result[lid] = line["cost"] * (1 - target["price"] / current["price"])
         if not result:
             raise ClaimError("no snapshot price for the current SKU of any cited line item")
@@ -591,6 +592,8 @@ def allocate(
         try:
             claim = read_json(path)
             result["id"] = claim.get("id") if isinstance(claim, dict) else None
+            if result["id"] is not None and result["id"] in {r["id"] for r in results}:
+                raise ClaimError(f"duplicate claim id {result['id']}")
             result |= price_claim(con, claim, workspace, pricing)
         except (LedgerError, ClaimError) as error:
             result |= {"status": "rejected", "reason": str(error)}
@@ -758,9 +761,9 @@ def cmd_load(args: argparse.Namespace) -> tuple[int, Any]:
             con.execute(f"CREATE TABLE {table} ({definition})")
         for path in sorted(p for p in folder.rglob("*") if p.is_file() and not p.is_symlink()):
             relative = path.relative_to(folder)
-            kind = kind_of(relative)
-            if relative.name.startswith("."):
+            if any(part.startswith(".") for part in relative.parts):
                 continue
+            kind = kind_of(relative)
             if kind is None:
                 ignored.append(relative.as_posix())
                 continue
@@ -810,7 +813,7 @@ def main(argv: list[str]) -> int:
         code, result = commands_by_name[args.command](args)
     except LedgerError as error:
         code, result = 1, {"error": str(error)}
-    json.dump(result, sys.stdout, indent=2, default=dict)
+    json.dump(result, sys.stdout, indent=2)
     sys.stdout.write("\n")
     return code
 

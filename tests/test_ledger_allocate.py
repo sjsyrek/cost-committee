@@ -234,6 +234,11 @@ class RejectionTest(AllocateTestCase):
         document["saving"]["units_removed_query"] = "queries/perf-by-route.json"
         self.assert_rejected(document, "one number")
 
+    def test_duplicate_claim_ids_are_rejected(self) -> None:
+        results = self.allocate(claim("sms-otp-resend"), claim("sms-otp-resend"))["claims"]
+        self.assertEqual([r["status"] for r in results], ["ok", "rejected"])
+        self.assertEqual(results[1]["reason"], "duplicate claim id sms-otp-resend")
+
     def test_impossible_renewal_dates_are_rejected(self) -> None:
         document = claim("design-tool-seats")
         document["commitment"]["renewal_date"] = "2027-02-30"
