@@ -15,7 +15,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from ledger_checks import check_claim, check_query  # noqa: E402
+from ledger_checks import check_claim, check_pricing, check_query  # noqa: E402
 
 FIXTURES = ROOT / "tests" / "fixtures" / "schemas"
 
@@ -71,6 +71,23 @@ class QueryCheckTest(unittest.TestCase):
         self.assertNotEqual(check_query(bad_prefix), [])
         self.assertNotEqual(check_query({**base, "group_by": ["route", "route"]}), [])
         self.assertEqual(check_query({**base, "group_by": ["route"], "order": "value_asc"}), [])
+
+
+class PricingCheckTest(unittest.TestCase):
+    def test_fixture_snapshot_passes_and_each_field_is_required(self) -> None:
+        snapshot = load(ROOT / "tests" / "fixtures" / "ledger" / "workspace" / "pricing.json")
+        self.assertEqual(check_pricing(snapshot), [])
+        entry = snapshot["prices"]["db.r6g.large"]
+        for key, bad in (
+            ("source", "http://example.com"),
+            ("date", "2026-13-01"),
+            ("price", 0),
+            ("unit", ""),
+        ):
+            with self.subTest(key=key):
+                self.assertNotEqual(check_pricing({**snapshot, "prices": {"x": {**entry, key: bad}}}), [])
+        self.assertNotEqual(check_pricing({**snapshot, "prices": {}}), [])
+        self.assertNotEqual(check_pricing({**snapshot, "schema_version": "pricing/2"}), [])
 
 
 if __name__ == "__main__":

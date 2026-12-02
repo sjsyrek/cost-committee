@@ -24,7 +24,7 @@ from typing import IO, Any, Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from ledger_checks import check_query
+from ledger_checks import check_claim, check_pricing, check_query
 
 csv.field_size_limit(1 << 20)
 
@@ -408,6 +408,241 @@ def cmd_query(args: argparse.Namespace) -> tuple[int, Any]:
         return 0, run_query(con, read_json(args.query))
 
 
+USAGE_CHARGES = "charge_type IN ('usage', 'reserved')"
+EPSILON = 1e-9
+
+
+class ClaimError(Exception):
+    """Rejects one claim; the reason is reported."""
+
+
+def fetch_line(con: sqlite3.Connection, lid: str) -> dict[str, Any]:
+    """Net pre-tax cost of one billed line, its usage quantity, marginal (lowest non-zero) rate and SKU."""
+    rows = con.execute(
+        f"SELECT currency, SUM(cost), SUM(CASE WHEN {USAGE_CHARGES} THEN quantity END),"
+        f" MIN(CASE WHEN {USAGE_CHARGES} AND rate > 0 THEN rate END),"
+        f" MAX(CASE WHEN {USAGE_CHARGES} THEN sku END)"
+        " FROM cost_lines WHERE line_id = ? AND charge_type != 'tax' GROUP BY currency",
+        [lid],
+    ).fetchall()
+    if len(rows) != 1:
+        raise ClaimError(f"unknown line item {lid}" if not rows else f"line item {lid} spans currencies")
+    currency, cost, quantity, rate, sku = rows[0]
+    return {"currency": currency, "cost": cost, "quantity": quantity or 0.0, "rate": rate, "sku": sku}
+
+
+def number_from(values: dict[str, Any], path: str) -> float:
+    value = values[path].get("value") if isinstance(values[path], dict) else None
+    if not isinstance(value, (int, float)):
+        raise ClaimError(f"{path} must return one number")
+    return float(value)
+
+
+def measured_share(allocation: dict[str, Any], values: dict[str, Any], docs: dict[str, Any]) -> float:
+    """The split rule: like-for-like driver / denominator from performance or traffic evidence."""
+    driver, denominator = allocation["driver_query"], allocation["denominator_query"]
+    if docs[driver]["table"] not in ("perf", "traffic"):
+        raise ClaimError(f"split rule: {driver} must measure perf or traffic, not {docs[driver]['table']}")
+    basis = [(docs[q]["table"], docs[q]["measure"]) for q in (driver, denominator)]
+    if basis[0] != basis[1]:
+        raise ClaimError(f"split rule: {driver} and {denominator} must measure the same column of one table")
+    top, bottom = number_from(values, driver), number_from(values, denominator)
+    if bottom <= 0 or not 0 <= top <= bottom:
+        raise ClaimError(f"split rule: share {top}/{bottom} is outside 0-1")
+    return top / bottom
+
+
+def raw_savings(
+    claim: dict[str, Any],
+    lines: dict[str, Any],
+    values: dict[str, Any],
+    share: float,
+    pricing: Any,
+    inputs: Any,
+) -> dict[str, float]:
+    """Saving per line before the cap, by billing model; an empty dict means no saving is claimed."""
+    saving, method = claim["saving"], claim["saving"]["method"]
+    single = len(lines) == 1
+    if method == "metered_reduction":
+        if "units_removed_query" in saving and not single:
+            raise ClaimError("units_removed_query prices exactly one line item")
+        for lid, line in lines.items():
+            if line["rate"] is None:
+                raise ClaimError(f"line item {lid} has no marginal rate")
+        if "units_removed_query" in saving:
+            units = {lid: number_from(values, saving["units_removed_query"]) for lid in lines}
+        else:
+            units = {
+                lid: saving["reduction_fraction"] * share * line["quantity"] for lid, line in lines.items()
+            }
+        inputs["units_removed"] = {lid: round(u, 6) for lid, u in units.items()}
+        return {lid: units[lid] * line["rate"] for lid, line in lines.items()}
+    if method == "seat_removal":
+        (lid, line), seats = next(iter(lines.items())), number_from(values, saving["seats_query"])
+        if not single or not line["quantity"]:
+            raise ClaimError("seat_removal prices exactly one line item with seats")
+        inputs["seats"], inputs["seat_price"] = seats, round(line["cost"] / line["quantity"], 6)
+        return {lid: seats * line["cost"] / line["quantity"]}
+    if method == "step_down":
+        headroom = values[saving["headroom_query"]].get("value")
+        if not isinstance(headroom, (int, float)):
+            inputs["note"] = f"performance only: {saving['headroom_query']} shows no headroom figure"
+            return {}
+        if pricing is None:
+            raise ClaimError("step_down needs a dated pricing snapshot (--pricing)")
+        target = pricing["prices"].get(saving["target_sku"])
+        if target is None:
+            raise ClaimError(f"no snapshot price for target {saving['target_sku']}")
+        result = {}
+        for lid, line in lines.items():
+            current = pricing["prices"].get(line["sku"])
+            if current is None:
+                continue
+            if (current["currency"], current["unit"]) != (target["currency"], target["unit"]) or current[
+                "currency"
+            ] != line["currency"]:
+                raise ClaimError(f"{line['sku']} and {saving['target_sku']} are priced in different units")
+            if target["price"] >= current["price"]:
+                raise ClaimError(f"{saving['target_sku']} is not smaller than {line['sku']}")
+            inputs["pricing"] = {line["sku"]: current, saving["target_sku"]: target}
+            result[lid] = line["cost"] * (1 - target["price"] / current["price"])
+        if not result:
+            raise ClaimError("no snapshot price for the current SKU of any cited line item")
+        return result
+    inputs["note"] = "performance only" if claim["billing_model"] == "provisioned" else "no saving claimed"
+    return {}
+
+
+def price_claim(con: sqlite3.Connection, claim: Any, workspace: Path, pricing: Any) -> dict[str, Any]:
+    errors = check_claim(claim)
+    if errors:
+        raise ClaimError("invalid claim: " + "; ".join(errors[:5]))
+    allocation, saving = claim.get("allocation", {}), claim["saving"]
+    refs = [allocation.get("driver_query"), allocation.get("denominator_query")]
+    refs += [saving.get(k) for k in ("units_removed_query", "headroom_query", "seats_query")]
+    uncited = sorted({r for r in refs if r and r not in claim["queries"]})
+    if uncited:
+        raise ClaimError(f"queries not cited in queries: {', '.join(uncited)}")
+    docs, values = {}, {}
+    for path in claim["queries"]:
+        target = (workspace / path).resolve()
+        if not target.is_relative_to(workspace.resolve()) or not target.is_file():
+            raise ClaimError(f"{path}: no such query file in the workspace")
+        try:
+            docs[path] = read_json(target)
+            values[path] = run_query(con, docs[path])
+        except LedgerError as error:
+            raise ClaimError(f"{path}: {error}") from None
+    lines = {lid: fetch_line(con, lid) for lid in claim["line_items"]}
+    currencies = sorted({line["currency"] for line in lines.values()})
+    if len(currencies) > 1:
+        raise ClaimError(f"line items span currencies {currencies}; split the claim")
+    if not allocation:
+        share = 1.0
+    elif allocation["share_source"] == "assumed":
+        share = allocation["assumed_share"]
+    else:
+        share = measured_share(allocation, values, docs)
+    inputs: dict[str, Any] = {"queries": {p: v.get("value", v.get("rows")) for p, v in values.items()}}
+    inputs["lines"] = {
+        lid: {k: line[k] for k in ("cost", "quantity", "rate", "sku")} for lid, line in lines.items()
+    }
+    raw = raw_savings(claim, lines, values, share, pricing, inputs)
+    capped = {lid: min(value, max(lines[lid]["cost"], 0.0)) for lid, value in raw.items()}
+    inputs["capped"] = sorted(lid for lid in raw if capped[lid] < raw[lid])
+    total = sum(capped.values())
+    commitment = claim.get("commitment")
+    if commitment:
+        try:
+            date.fromisoformat(commitment["renewal_date"])
+        except ValueError:
+            raise ClaimError(f"impossible renewal_date {commitment['renewal_date']}") from None
+    assumed = allocation.get("share_source") == "assumed" or "reduction_fraction" in saving
+    declared = claim["evidence_class"]
+    measured = allocation.get("share_source") == "measured"
+    evidence = "estimated" if assumed or declared == "estimated" else "allocated" if measured else declared
+    current = sum(line["cost"] for line in lines.values())
+    return {
+        "status": "ok",
+        "evidence_class": evidence,
+        "declared_evidence_class": declared,
+        "currency": currencies[0],
+        "current_cost": money(current),
+        "share": round(share, 6),
+        "attributed_cost": money(share * current),
+        "saving_now": 0 if commitment else money(total),
+        "saving_deferred": money(total) if commitment else 0,
+        "deferred_from": commitment["renewal_date"] if commitment else None,
+        "note": inputs.pop("note", None),
+        "inputs": inputs,
+    }
+
+
+def allocate(
+    con: sqlite3.Connection, paths: list[Path], workspace: Path, pricing: Any
+) -> list[dict[str, Any]]:
+    """Price every claim, then reject every claim on a line whose shares add up to more than 100%."""
+    results: list[dict[str, Any]] = []
+    claims: list[Any] = []
+    for path in paths:
+        claim: Any = None
+        result: dict[str, Any] = {"id": None, "file": str(path)}
+        try:
+            claim = read_json(path)
+            result["id"] = claim.get("id") if isinstance(claim, dict) else None
+            result |= price_claim(con, claim, workspace, pricing)
+        except (LedgerError, ClaimError) as error:
+            result |= {"status": "rejected", "reason": str(error)}
+        results.append(result)
+        claims.append(claim)
+    shares: dict[str, list[tuple[float, dict[str, Any]]]] = {}
+    for claim, result in zip(claims, results):
+        if result["status"] == "ok" and "allocation" in claim:
+            for lid in claim["line_items"]:
+                shares.setdefault(lid, []).append((result["share"], result))
+    for lid, entries in shares.items():
+        total = sum(share for share, _ in entries)
+        if total > 1 + EPSILON:
+            ids = ", ".join(str(r["id"]) for _, r in entries)
+            for _, result in entries:
+                result["status"], result["reason"] = (
+                    "rejected",
+                    f"{lid} is allocated {total:.0%} across {ids}",
+                )
+    return results
+
+
+def savings_totals(results: list[dict[str, Any]]) -> dict[str, Any]:
+    """Verified and estimated savings per currency, never added together or across currencies."""
+    totals: dict[str, Any] = {}
+    for result in results:
+        if result["status"] != "rejected":
+            bucket = "estimated" if result["evidence_class"] == "estimated" else "verified"
+            entry = totals.setdefault(result["currency"], {})
+            for kind in ("verified", "estimated"):
+                entry.setdefault(kind, {"saving_now": 0, "saving_deferred": 0})
+            for key in ("saving_now", "saving_deferred"):
+                entry[bucket][key] = money(entry[bucket][key] + result[key])
+    return totals
+
+
+def load_pricing(path: Path | None) -> Any:
+    if path is None:
+        return None
+    snapshot = read_json(path)
+    errors = check_pricing(snapshot)
+    if errors:
+        raise LedgerError("invalid pricing snapshot: " + "; ".join(errors[:5]))
+    return snapshot
+
+
+def cmd_allocate(args: argparse.Namespace) -> tuple[int, Any]:
+    pricing = load_pricing(args.pricing)
+    with contextlib.closing(connect(args.db)) as con:
+        results = allocate(con, args.claims, args.workspace, pricing)
+    return 0, {"claims": results, "totals": savings_totals(results)}
+
+
 def cmd_load(args: argparse.Namespace) -> tuple[int, Any]:
     folder: Path = args.exports
     if not folder.is_dir():
@@ -449,9 +684,14 @@ def main(argv: list[str]) -> int:
     query = commands.add_parser("query", help="run one query/1 JSON file")
     query.add_argument("query", type=Path)
     query.add_argument("--db", type=Path, required=True)
+    allocate = commands.add_parser("allocate", help="compute cost, share and saving for claim/1 files")
+    allocate.add_argument("claims", type=Path, nargs="+")
+    allocate.add_argument("--db", type=Path, required=True)
+    allocate.add_argument("--workspace", type=Path, default=Path.cwd(), help="folder holding queries/")
+    allocate.add_argument("--pricing", type=Path, help="dated pricing/1 snapshot for step-downs")
     args = parser.parse_args(argv)
     try:
-        code, result = {"load": cmd_load, "query": cmd_query}[args.command](args)
+        code, result = {"load": cmd_load, "query": cmd_query, "allocate": cmd_allocate}[args.command](args)
     except LedgerError as error:
         code, result = 1, {"error": str(error)}
     json.dump(result, sys.stdout, indent=2, default=dict)

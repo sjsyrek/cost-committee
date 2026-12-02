@@ -234,3 +234,32 @@ def check_query(query: Any) -> Errors:
         if "limit" in query and not isinstance(query["limit"], int):
             errors.append("query/limit: must be an integer")
     return errors
+
+
+def snapshot_entry(value: Any, where: str, errors: Errors) -> None:
+    obj(
+        {
+            "price": number(0, float("inf"), lo_open=True),
+            "unit": text(lo=1, hi=64),
+            "currency": text(r"[A-Z]{3}"),
+            "date": text(DATE),
+            "source": text(r"https://[^\s]{1,500}"),
+        },
+        {},
+    )(value, where, errors)
+
+
+def check_pricing(snapshot: Any) -> Errors:
+    """pricing/1: {"schema_version", "prices": {sku: {price, unit, currency, date, source}}}."""
+    errors: Errors = []
+    obj({"schema_version": one_of("pricing/1"), "prices": lambda v, w, e: None}, {})(
+        snapshot, "pricing", errors
+    )
+    prices = snapshot.get("prices") if isinstance(snapshot, dict) else None
+    if not isinstance(prices, dict) or not prices:
+        errors.append("pricing/prices: expected a non-empty object keyed by SKU")
+        return errors
+    for sku, entry in prices.items():
+        text(lo=1, hi=128)(sku, "pricing/prices key", errors)
+        snapshot_entry(entry, f"pricing/prices/{sku}", errors)
+    return errors

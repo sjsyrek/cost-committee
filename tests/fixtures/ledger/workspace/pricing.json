@@ -1,0 +1,26 @@
+{
+  "schema_version": "pricing/1",
+  "prices": {
+    "db.r6g.xlarge": {
+      "price": 0.48,
+      "unit": "hour",
+      "currency": "USD",
+      "date": "2026-11-30",
+      "source": "https://aws.amazon.com/rds/postgresql/pricing/"
+    },
+    "db.r6g.large": {
+      "price": 0.24,
+      "unit": "hour",
+      "currency": "USD",
+      "date": "2026-11-30",
+      "source": "https://aws.amazon.com/rds/postgresql/pricing/"
+    },
+    "db.r6g.2xlarge": {
+      "price": 0.96,
+      "unit": "hour",
+      "currency": "USD",
+      "date": "2026-11-30",
+      "source": "https://aws.amazon.com/rds/postgresql/pricing/"
+    }
+  }
+}
