@@ -1,0 +1,7 @@
+{
+  "usage_records": [
+    {"account_sid": "AC00000000000000000000000000000000", "api_version": "2010-04-01", "as_of": "2026-12-01T00:00:00+00:00", "category": "sms-outbound", "count": "48210", "count_unit": "messages", "description": "Outbound SMS", "start_date": "2026-11-01", "end_date": "2026-11-30", "price": "380.859", "price_unit": "usd", "usage": "48210", "usage_unit": "messages", "subresource_uris": {}, "uri": "/x.json"},
+    {"account_sid": "AC00000000000000000000000000000000", "api_version": "2010-04-01", "as_of": "2026-12-01T00:00:00+00:00", "category": "phonenumbers", "count": "2", "count_unit": "phone-numbers", "description": "Phone Numbers", "start_date": "2026-11-01", "end_date": "2026-11-30", "price": 2.3, "price_unit": "usd", "usage": "2", "usage_unit": "phone-numbers", "subresource_uris": {}, "uri": "/y.json"},
+    {"account_sid": "AC00000000000000000000000000000000", "api_version": "2010-04-01", "as_of": "2026-12-01T00:00:00+00:00", "category": "calls-inbound", "count": "0", "count_unit": "calls", "description": "Inbound calls", "start_date": "2026-11-01", "end_date": "2026-11-30", "price": "0", "price_unit": "usd", "usage": "0", "usage_unit": "minutes", "subresource_uris": {}, "uri": "/z.json"}
+  ]
+}

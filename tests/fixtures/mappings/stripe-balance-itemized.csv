@@ -1,0 +1,6 @@
+balance_transaction_id,created_utc,available_on_utc,currency,gross,fee,net,reporting_category,description
+txn_1,2026-11-03 10:00:00,2026-11-05 00:00:00,usd,100.00,3.20,96.80,charge,Order 1
+txn_2,2026-11-04 11:00:00,2026-11-06 00:00:00,usd,50.00,1.75,48.25,charge,Order 2
+txn_3,2026-11-05 12:00:00,2026-11-07 00:00:00,eur,20.00,0.55,19.45,charge,Order 3
+txn_4,2026-11-06 09:00:00,2026-11-06 00:00:00,usd,-100.00,0.00,-100.00,refund,Refund 1
+txn_5,2026-11-07 09:00:00,2026-11-07 00:00:00,usd,-2.00,0.00,-2.00,fee,Radar fee

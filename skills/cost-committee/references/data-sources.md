@@ -73,7 +73,31 @@ Exactly these eight columns, in any order. An unknown or missing column rejects 
 | `cost` | Amortised pre-tax amount; credits and refunds are negative |
 | `currency` | ISO 4217 code. Each currency is subtotalled separately and never added to another |
 
-Mapping a provider's own export into this format is a documented, tested column mapping, added per provider with headers taken from a real export. Adding a provider never changes the claim schema.
+Mapping a provider's own export into this format is a documented, tested column mapping (see *Provider mappings*). Adding a provider never changes the claim schema.
+
+## Provider mappings
+
+`scripts/map_usage.py` turns a provider's own export into a usage CSV. Only the Comptroller runs it, before `load`:
+
+```text
+map_usage.py {anthropic,openai,stripe,twilio} INPUT > EXPORTS/usage-<provider>.csv
+```
+
+Rows are summed per period, SKU, unit and currency. `rate` is cost ÷ quantity, an average; for a tiered SKU, replace it with the marginal tier rate before loading. A line with no unit count gets `unit` = `cost`, `quantity` = its cost and `rate` = 1, so a stated reduction fraction still prices correctly; a units-removed query cannot be used on it. Every field named below appears in the provider's public API reference (checked 2026-12-02). No provider documents the columns of its dashboard CSV download, so those files are not supported: export through the API instead. `tests/test_mappings.py` runs each mapping on a sample and loads the result.
+
+| Provider | Input | `period` | `sku` | `unit` / `quantity` | `cost` | `currency` |
+|---|---|---|---|---|---|---|
+| `anthropic` | Admin API cost report (`GET /v1/organizations/cost_report`) JSON: `data[]` buckets with `starting_at` and `results[]` | month of `starting_at` | `model`-`token_type`, else `cost_type`, else `description`; `-batch` when `service_tier` is `batch` | `cost` / cost (the report has no token counts) | `amount` ÷ 100 (documented as cents in a decimal string) | `currency` |
+| `openai` | Costs API (`GET /v1/organization/costs`) JSON: `data[]` buckets with `start_time` (Unix seconds) and `results[]` | month of `start_time`, UTC | `line_item` | `quantity_unit` / `quantity`; `cost` / cost when either is null | `amount.value` | `amount.currency`, upper-cased |
+| `stripe` | Itemized balance change report CSV (`balance_change_from_activity.itemized`) | month of `created_utc` | `<reporting_category>-fee` | `transaction` / one per row with a non-zero `fee` | `fee` (documented in major units) | `currency`, upper-cased |
+| `twilio` | Usage Records API (`Usage/Records.json`) JSON: `usage_records[]`, or a bare array | month of `start_date`; a record whose `end_date` is in another month is refused | `category` | `count_unit` / `count` | `price` (number or numeric string) | `price_unit`, upper-cased |
+
+What is not verified, and how the mapping handles it:
+
+- **OpenAI `amount.value`:** the reference does not say whether it is dollars or cents. The mapping takes major units. Check the mapped total against the invoice before trusting it.
+- **Anthropic quantities:** the cost report has no token counts. Token counts are in the separate usage report, whose fields this mapping does not read. Anthropic's newer Usage and Cost Analytics API was not checked.
+- **Stripe columns:** the column list was verified for `balance_change_from_activity.itemized.6`; earlier versions are assumed to carry the same `created_utc`, `currency`, `fee` and `reporting_category` columns. Standalone fee rows (`reporting_category` = `fee`) are left out with a warning, because the column and sign that carry their amount are not documented; add them by hand.
+- **Twilio rollups and list key:** whether some categories are totals of others was not checked. If an export holds both a total and its parts, keep only the parts, or the cost is counted twice. The `usage_records` key of the list response was not confirmed in the reference; a bare array is also accepted.
 
 ## Queries (`schemas/query.schema.json`, version 1)
 
