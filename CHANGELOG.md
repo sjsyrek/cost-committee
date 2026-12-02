@@ -11,4 +11,5 @@ All notable changes to this project are documented here. The format follows [Kee
   - `query/1`: the only way to ask the ledger for a number. Fixed tables, `sum`/`count`/`avg`/`min`/`max`, up to 8 filters, 3 group-by columns and 1000 rows. No SQL or free text.
   - `usage-csv/1`: the strict eight-column CSV every non-CUR provider is mapped into. Unknown or missing columns reject the file; credits are negative cost; currencies are ISO 4217 codes.
 - **Schema contract tests** with valid and invalid fixtures. Each invalid fixture names the rule it breaks and must fail for that reason, and a mutation test fails if any claim rule could be deleted without a fixture noticing.
+- **Stdlib claim and query checks** (`scripts/ledger_checks.py`) mirroring `claim/1` and `query/1`, so `ledger.py` refuses malformed input without the `jsonschema` package. They share the schema fixtures: every valid fixture passes, every invalid one fails.
 - **`references/data-sources.md`**: the inputs, the usage CSV columns, the query grammar and what a claim may contain, written for the seats.

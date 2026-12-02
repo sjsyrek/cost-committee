@@ -1,0 +1,77 @@
+"""The stdlib structural checks in scripts/ledger_checks.py mirror claim/1 and query/1.
+
+They reuse the schema contract fixtures: every valid fixture passes and every invalid one fails, so
+ledger.py can refuse a malformed claim or query without the jsonschema package.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import unittest
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from ledger_checks import check_claim, check_query  # noqa: E402
+
+FIXTURES = ROOT / "tests" / "fixtures" / "schemas"
+
+
+def load(path: Path) -> Any:
+    return json.loads(path.read_text())
+
+
+class ClaimCheckTest(unittest.TestCase):
+    def test_every_valid_claim_fixture_passes(self) -> None:
+        for path in sorted((FIXTURES / "claim" / "valid").glob("*.json")):
+            with self.subTest(fixture=path.name):
+                self.assertEqual(check_claim(load(path)), [])
+
+    def test_every_invalid_claim_fixture_fails(self) -> None:
+        for path in sorted((FIXTURES / "claim" / "invalid").glob("*.json")):
+            case = load(path)
+            with self.subTest(fixture=path.name, why=case["why"]):
+                self.assertNotEqual(check_claim(case["instance"]), [])
+
+    def test_non_object_and_wrong_types_fail(self) -> None:
+        valid = load(FIXTURES / "claim" / "valid" / "metered-sms-redundant-calls.json")
+        self.assertNotEqual(check_claim([valid]), [])
+        for key, bad in (("line_items", "usage:x"), ("effort", 3), ("queries", ["queries/a.json"] * 2)):
+            with self.subTest(key=key):
+                self.assertNotEqual(check_claim({**valid, key: bad}), [])
+
+    def test_boolean_is_not_a_line_number(self) -> None:
+        valid = load(FIXTURES / "claim" / "valid" / "code-polling-estimated-performance-only.json")
+        valid["code_locations"] = [{"file": "a.py", "line": True}]
+        self.assertNotEqual(check_claim(valid), [])
+
+    def test_trailing_newline_does_not_satisfy_an_anchored_pattern(self) -> None:
+        valid = load(FIXTURES / "claim" / "valid" / "metered-sms-redundant-calls.json")
+        self.assertNotEqual(check_claim({**valid, "id": "sms\n"}), [])
+
+
+class QueryCheckTest(unittest.TestCase):
+    def test_every_valid_query_fixture_passes(self) -> None:
+        for path in sorted((FIXTURES / "query" / "valid").glob("*.json")):
+            with self.subTest(fixture=path.name):
+                self.assertEqual(check_query(load(path)), [])
+
+    def test_every_invalid_query_fixture_fails(self) -> None:
+        for path in sorted((FIXTURES / "query" / "invalid").glob("*.json")):
+            case = load(path)
+            with self.subTest(fixture=path.name, why=case["why"]):
+                self.assertNotEqual(check_query(case["instance"]), [])
+
+    def test_prefix_needs_a_string_and_group_by_is_unique(self) -> None:
+        base: dict[str, Any] = {"schema_version": "query/1", "table": "perf", "measure": {"fn": "count"}}
+        bad_prefix = {**base, "where": [{"column": "route", "op": "prefix", "value": 3}]}
+        self.assertNotEqual(check_query(bad_prefix), [])
+        self.assertNotEqual(check_query({**base, "group_by": ["route", "route"]}), [])
+        self.assertEqual(check_query({**base, "group_by": ["route"], "order": "value_asc"}), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
