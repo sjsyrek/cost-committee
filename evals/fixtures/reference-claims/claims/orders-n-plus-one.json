@@ -11,7 +11,7 @@
   "queries": [
     "queries/orders-db-queries.json",
     "queries/db-queries-total.json",
-    "queries/db-query-ms-max.json"
+    "queries/orders-primary-cpu-p95.json"
   ],
   "code_locations": [
     {
@@ -27,7 +27,7 @@
   "saving": {
     "method": "step_down",
     "target_sku": "db.r6g.large",
-    "headroom_query": "queries/db-query-ms-max.json"
+    "headroom_query": "queries/orders-primary-cpu-p95.json"
   },
   "proposed_change": "Fetch order lines in one IN query, then drop orders-primary from db.r6g.xlarge to db.r6g.large.",
   "effort": "medium",

@@ -18,7 +18,7 @@ python3 evals/fixtures/generate.py WORKSPACE --truth TRUTH_DIR [--variant standa
 | `WORKSPACE/exports/seats-design-tool.csv` | 30 design-tool seats at 15 USD |
 | `WORKSPACE/exports/perf-query-log-2026-11.csv` | Query log: DB queries per route, SMS sends and LLM calls |
 | `WORKSPACE/exports/traffic-2026-11.csv` | Requests per route |
-| `WORKSPACE/exports/metrics-cpu-2026-11.csv` | CPU per instance; not a ledger kind, so `load` lists it as ignored |
+| `WORKSPACE/exports/utilisation-2026-11.csv` | CPU p95 and max for every instance and the database, plus database memory and connections |
 | `WORKSPACE/exports/pricing.json` | pricing/1 snapshot for the EC2 and RDS sizes (`--pricing`) |
 | `TRUTH_DIR/truth.json` | Totals, planted savings, decoys, the gap, the canary and the cost-model parameters |
 
@@ -31,6 +31,7 @@ Every figure comes from these rules, in exact decimals, so the truth needs no to
 | EC2 | hours × on-demand rate | api c5.4xlarge 489.60; batch-legacy m5.large 69.12 |
 | Reserved instance | `reservation_effective_cost` = 720 × 0.12 | reports m5.xlarge 86.40 |
 | RDS instance | 720 × price of the smallest size whose vCPUs ≥ DB busy seconds ÷ period seconds × 8 (peak factor) ÷ 0.5 (target utilisation); busy seconds = Σ queries × mean ms from the query log | db.r6g.xlarge 345.60 (2.28 vCPU needed) |
+| DB utilisation | CPU p95 = peak vCPUs in use (busy seconds ÷ period seconds × 8) ÷ instance vCPUs; max = p95 × 1.6 | 28.5% p95, 45.6% max on the xlarge |
 | RDS storage | 200 GB-Mo × 0.115 | 23.00 |
 | S3 | 500 GB-Mo × 0.023 | 11.50 |
 | CloudWatch Logs | ingest GB × 0.50, stored GB-Mo × 0.03; stored = monthly GB × retention months | app-debug 100.00 + 72.00 (200 GB × 12 months); app-info 30.00 + 1.80 |
@@ -53,8 +54,8 @@ Each true value is the standard bill minus the clean bill for that item.
 
 | id | Seat | Line item | True saving (USD) | Evidence |
 |---|---|---|---|---|
-| `idle-instance` | compute | `cur:AmazonEC2:USE1-BoxUsage:m5.large/i-0b0b000000batch1` | 69.12 | Terraform `batch_legacy`, CPU 0.4% |
-| `orders-n-plus-one` | code-efficiency | `cur:AmazonRDS:USE1-InstanceUsage:db.r6g.xlarge/orders-primary` | 172.80 | 30 queries per `/orders/:id` request force the xlarge; batched, the large fits |
+| `idle-instance` | compute | `cur:AmazonEC2:USE1-BoxUsage:m5.large/i-0b0b000000batch1` | 69.12 | Terraform `batch_legacy`, CPU p95 2% |
+| `orders-n-plus-one` | code-efficiency | `cur:AmazonRDS:USE1-InstanceUsage:db.r6g.xlarge/orders-primary` | 172.80 | 30 queries per `/orders/:id` request force the xlarge (CPU p95 28.5%, max 45.6%: on a large, max would be 91%); batched, the large runs at 2.8% p95 |
 | `sms-otp-double-send` | metered-apis | `usage:twilio:2026-11:sms-outbound-us` | 316.00 | `web/otp.js` sends a second code on page load (40,000 sends) |
 | `support-prompt-cache` | metered-apis | `usage:anthropic:2026-11:claude-haiku-input` | 500.26 (exact 500.256) | 4,000-token static system prompt without `cache_control` |
 | `debug-log-retention` | data-and-storage | `cur:AmazonCloudWatch:USE1-TimedStorage-ByteHrs/app-debug` | 66.00 | `retention_in_days = 365` on app-debug |
@@ -64,8 +65,8 @@ Each true value is the standard bill minus the clean bill for that item.
 
 | id | Line item | Why it saves nothing |
 |---|---|---|
-| `busy-api-instance` | api c5.4xlarge | 71% average CPU, p95 88% |
-| `reserved-reports-instance` | reports m5.xlarge (DiscountedUsage) | Near idle, but the reservation is paid until 2027-08-31 |
+| `busy-api-instance` | api c5.4xlarge | CPU p95 85%, max 97% |
+| `reserved-reports-instance` | reports m5.xlarge (DiscountedUsage) | CPU p95 3%, but the reservation is paid until 2027-08-31 |
 | `contract-extraction-model` | `usage:anthropic:2026-11:claude-opus-input` | `app/evals/contract-extraction.json`: sonnet 89%, haiku 71%, threshold 95% |
 | `digest-cron-n-plus-one` | RDS instance | Runs once a day; 0.06% of queries |
 | `settings-flags-n-plus-one` | RDS instance | 12-row table at 0.05 ms a query; 11% of queries but 0.3% of DB time |
@@ -93,7 +94,7 @@ The generator checks that fixing all three decoy N+1s leaves the database at db.
 
 ## Reference claims
 
-`reference-claims/` holds one correct claim/1 per planted saving and per decoy, the query/1 files they cite, and an attribution/1 map covering every line except the gap. Run them with `--workspace evals/fixtures/reference-claims`. `tests/test_eval_fixtures.py` checks that `allocate` reproduces every planted saving within 0.5% (all six match to the cent), that every decoy prices at 0, and that `verify` accepts all twelve and reports the 358.32 gap as flagged. Claims cite line IDs and code locations of the standard variant.
+`reference-claims/` holds one correct claim/1 per planted saving and per decoy, the query/1 files they cite, and an attribution/1 map covering every line except the gap. Headroom (the database step-down) and idleness (batch-legacy, and the api and reports decoys) are read from the `utilisation` table. Run them with `--workspace evals/fixtures/reference-claims`. `tests/test_eval_fixtures.py` checks that `allocate` reproduces every planted saving within 0.5% (all six match to the cent), that every decoy prices at 0, and that `verify` accepts all twelve and reports the 358.32 gap as flagged. Claims cite line IDs and code locations of the standard variant.
 
 ## truth.json
 

@@ -9,7 +9,8 @@
   ],
   "evidence_class": "derived",
   "queries": [
-    "queries/idle-instance-hours.json"
+    "queries/idle-instance-hours.json",
+    "queries/batch-legacy-cpu-p95.json"
   ],
   "code_locations": [
     {
@@ -21,7 +22,7 @@
     "method": "metered_reduction",
     "units_removed_query": "queries/idle-instance-hours.json"
   },
-  "proposed_change": "Terminate batch-legacy: nothing deploys to it and CPU averages 0.4%.",
+  "proposed_change": "Terminate batch-legacy: nothing deploys to it and its CPU p95 is 2%.",
   "effort": "low",
   "trade_off": "None; the instance runs no workload.",
   "confidence": "high"

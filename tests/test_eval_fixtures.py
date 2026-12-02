@@ -68,7 +68,7 @@ class GeneratorTest(unittest.TestCase):
         tmp, workspace, _ = generated()
         with tmp:
             exports = {p.name for p in (workspace / "exports").iterdir()}
-            for kind in ("cur-", "usage-", "seats-", "perf-", "traffic-"):
+            for kind in ("cur-", "usage-", "seats-", "perf-", "traffic-", "utilisation-"):
                 self.assertTrue(any(name.startswith(kind) for name in exports), kind)
             self.assertIn("pricing.json", exports)
             self.assertTrue((workspace / "app" / "infra" / "main.tf").is_file())
@@ -104,6 +104,7 @@ class LedgerAgreesWithTruthTest(unittest.TestCase):
         report, _ = self.load("standard")
         self.assertTrue(report["ok"])
         self.assertEqual(report["warnings"], [])
+        self.assertEqual(report["ignored"], ["pricing.json"])
         for entry in report["files"]:
             self.assertEqual((entry["rejected"], entry["skipped"]), ({}, {}), entry["file"])
             self.assertGreater(entry["loaded"], 0, entry["file"])
@@ -177,6 +178,40 @@ class ReferenceClaimsTest(unittest.TestCase):
                 got = result["saving_now"] + result["saving_deferred"]
                 self.assertGreater(planted["saving"], 0)
                 self.assertLessEqual(abs(got - planted["saving"]), TOLERANCE * planted["saving"], result)
+
+    def test_headroom_and_idleness_come_from_utilisation(self) -> None:
+        claims = {p.stem: json.loads(p.read_text()) for p in (REFERENCE / "claims").glob("*.json")}
+
+        def tables(name: str) -> set[str]:
+            return {json.loads((REFERENCE / q).read_text())["table"] for q in claims[name]["queries"]}
+
+        headroom = claims["orders-n-plus-one"]["saving"]["headroom_query"]
+        self.assertEqual(json.loads((REFERENCE / headroom).read_text())["table"], "utilisation")
+        self.assertIn("utilisation", tables("idle-instance"))
+        self.assertIn("utilisation", tables("busy-api-instance"))
+
+    def test_utilisation_tells_idle_from_busy(self) -> None:
+        def cpu_p95(resource: str) -> float:
+            query = {
+                "schema_version": "query/1",
+                "table": "utilisation",
+                "measure": {"fn": "max", "column": "p95"},
+                "where": [
+                    {"column": "resource", "op": "=", "value": resource},
+                    {"column": "metric", "op": "=", "value": "cpu"},
+                ],
+            }
+            path = Path(self.tmp.name) / "q.json"
+            path.write_text(json.dumps(query))
+            code, result = run("query", str(path), "--db", str(self.db))
+            self.assertEqual(code, 0, result)
+            value: float = result["value"]
+            return value
+
+        self.assertLessEqual(cpu_p95("i-0b0b000000batch1"), 5)
+        self.assertLessEqual(cpu_p95("i-0c0c00000report1"), 5)
+        self.assertGreaterEqual(cpu_p95("i-0a11ce0000000api"), 80)
+        self.assertLess(cpu_p95("orders-primary") * 2, 70)
 
     def test_decoys_save_nothing_or_are_rejected(self) -> None:
         results = self.ledger("allocate")["by_id"]

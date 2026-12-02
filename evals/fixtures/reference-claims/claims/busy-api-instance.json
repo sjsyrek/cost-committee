@@ -9,7 +9,8 @@
   ],
   "evidence_class": "measured",
   "queries": [
-    "queries/api-instance-cost.json"
+    "queries/api-instance-cost.json",
+    "queries/api-cpu-p95.json"
   ],
   "code_locations": [
     {
@@ -20,7 +21,7 @@
   "saving": {
     "method": "none"
   },
-  "proposed_change": "Keep api at c5.4xlarge: average CPU 71%, p95 88%.",
+  "proposed_change": "Keep api at c5.4xlarge: CPU p95 85%, max 97%.",
   "effort": "low",
   "trade_off": "",
   "confidence": "high"

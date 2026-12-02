@@ -1,0 +1,20 @@
+{
+  "schema_version": "query/1",
+  "table": "utilisation",
+  "measure": {
+    "fn": "max",
+    "column": "p95"
+  },
+  "where": [
+    {
+      "column": "resource",
+      "op": "=",
+      "value": "i-0a11ce0000000api"
+    },
+    {
+      "column": "metric",
+      "op": "=",
+      "value": "cpu"
+    }
+  ]
+}

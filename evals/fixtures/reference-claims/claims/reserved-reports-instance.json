@@ -9,7 +9,8 @@
   ],
   "evidence_class": "measured",
   "queries": [
-    "queries/reports-instance-cost.json"
+    "queries/reports-instance-cost.json",
+    "queries/reports-cpu-p95.json"
   ],
   "code_locations": [
     {
