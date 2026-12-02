@@ -32,6 +32,8 @@ Each loader keeps only these columns; everything else in the file is dropped, in
 
 **Scrubbing.** Account IDs and seat users are salted SHA-256 hashes (16 hex characters, consistent within one load). Names, phone numbers and card data are never read. Emails and long digit runs left in free text (operation, plan, product, route) are replaced by `[email]` and `[number]`. Route templates drop the query string and replace numeric, hex or UUID-like and email segments with `:id` (`/orders/123?ref=…` → `/orders/:id`). SQL fingerprints drop comments and replace string, numeric and hex literals with `?`, collapsing `IN (?, ?, …)` to `IN (?)`.
 
+**Seats billed twice.** When a seat product also appears as a `provider` or `sku` in a usage CSV for the period, `load` adds a warning naming the seat line and the usage line; its cost is then in the bill twice. The load still succeeds: remove one of the two sources and load again.
+
 **Seats.** `days_inactive` counts from `last_active` to the first day after the period. A seat never used has `never_active = 1` and `days_inactive = 99999`, so a `days_inactive >= 90` query includes it.
 
 ## Line IDs

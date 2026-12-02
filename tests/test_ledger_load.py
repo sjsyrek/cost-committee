@@ -66,6 +66,25 @@ class LoadTotalsTest(LoadTestCase):
         self.assertEqual(usage["rejected"], {"bad quantity": 1})
         self.assertEqual(files["traffic.csv"]["skipped"], {"outside period": 1})
 
+    def test_a_seat_product_also_billed_in_usage_csv_is_a_warning_not_an_error(self) -> None:
+        self.assertEqual(self.load()[1]["warnings"], [])
+        folder = Path(self.tmp.name) / "double"
+        shutil.copytree(EXPORTS, folder)
+        (folder / "usage-design.csv").write_text(
+            "provider,period,sku,unit,quantity,rate,cost,currency\n"
+            "design-tool,2026-11,pro-seat,seat,4,15,60,USD\n"
+            "design-tool,2026-10,pro-seat,seat,4,15,60,USD\n"
+        )
+        code, report = self.load(folder)
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            report["warnings"],
+            [
+                "seat product design-tool (seats:design-tool:2026-11) is also billed in a usage CSV as"
+                " usage:design-tool:2026-11:pro-seat; its cost may be counted twice"
+            ],
+        )
+
     def test_unrecognised_files_are_listed_not_read(self) -> None:
         self.assertEqual(self.load()[1]["ignored"], ["notes.txt"])
 

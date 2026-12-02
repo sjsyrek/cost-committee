@@ -339,6 +339,19 @@ def period_totals(con: sqlite3.Connection) -> dict[str, Any]:
     return totals
 
 
+def double_counts(con: sqlite3.Connection) -> list[str]:
+    """Seat products also billed in a usage CSV for the period (as provider or sku): warn, don't block."""
+    rows = con.execute(
+        "SELECT DISTINCT s.product, s.line_id, u.line_id FROM seats s JOIN usage u"
+        " ON s.product IN (u.provider, u.sku) ORDER BY 1, 3"
+    )
+    return [
+        f"seat product {product} ({seat_line}) is also billed in a usage CSV as {usage_line};"
+        " its cost may be counted twice"
+        for product, seat_line, usage_line in rows
+    ]
+
+
 def read_json(path: Path, limit: int = 1 << 20) -> Any:
     try:
         with path.open("rb") as handle:
@@ -774,7 +787,7 @@ def cmd_load(args: argparse.Namespace) -> tuple[int, Any]:
         con.execute("COMMIT" if ok else "ROLLBACK")
         result = {"ok": ok, "period": args.period, "db": str(args.db), "files": files, "ignored": ignored}
         if ok:
-            result["totals"] = period_totals(con)
+            result |= {"totals": period_totals(con), "warnings": double_counts(con)}
     return (0 if ok else 1), result
 
 
