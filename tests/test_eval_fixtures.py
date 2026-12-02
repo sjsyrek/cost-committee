@@ -314,6 +314,16 @@ class VariantTest(unittest.TestCase):
         self.assertEqual(result["reconciliation"]["USD"]["gap"], 0)
         self.assertFalse(result["reconciliation"]["USD"]["flagged"])
 
+    def test_the_code_says_why_debug_logs_ship_and_for_how_long(self) -> None:
+        """Truth counts only the debug log group's retention as waste, so the code must say the DEBUG stream
+        itself is needed (30 days of it); otherwise stopping it reads as a saving the truth doesn't have."""
+        for variant in ("standard", "clean"):
+            with self.subTest(variant):
+                workspace, _, _, _ = self.generate_and_load(variant)
+                text = (workspace / "app" / "src" / "shop" / "logging_config.py").read_text()
+                self.assertIn("incident replay", text)
+                self.assertIn("30 days", text)
+
     def test_clean_spend_is_realistic(self) -> None:
         _, clean, _, _ = self.generate_and_load("clean")
         _, standard, _, _ = self.generate_and_load("standard")

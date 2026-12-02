@@ -870,7 +870,11 @@ def extract(document):
     )
     return {"fields": reply.content[0].text}
 '''
-LOGGING_PY = '''"""Logging: DEBUG and up ships to log group app-debug, INFO and up to app-info."""
+LOGGING_PY = '''"""Logging: DEBUG and up ships to log group app-debug, INFO and up to app-info.
+
+app-debug feeds incident replay: on-call replays the full DEBUG stream of the last 30 days to reconstruct
+an order or sign-in failure, so every level has to ship. Nothing reads app-debug after 30 days.
+"""
 
 import logging
 
