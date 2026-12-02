@@ -968,6 +968,18 @@ def locate(files: dict[str, str], path: str, needle: str) -> dict[str, Any]:
     raise AssertionError(f"{needle!r} not in {path}")
 
 
+STEP_DOWN = {
+    "orders-n-plus-one": {
+        "saving_method": "step_down",
+        "why": (
+            "The code fix unlocks the billing lever: fewer queries save nothing on a provisioned database"
+            " by themselves. With the N+1, the xlarge runs at 28.5% CPU p95 and 45.6% max, about 91% max"
+            " on a large, so db.r6g.xlarge to db.r6g.large fits only once the N+1 is fixed (2.8% p95)."
+        ),
+    }
+}
+
+
 def planted(fx: Fixture, files: dict[str, str]) -> list[dict[str, Any]]:
     """Each planted saving's true value, from the cost model: the standard bill minus the clean one."""
     if fx.variant == "clean":
@@ -1020,6 +1032,7 @@ def planted(fx: Fixture, files: dict[str, str]) -> list[dict[str, Any]]:
             "saving": float(cents(exact)),
             "saving_exact": num(exact),
             "code_locations": [locate(files, path, needle) for path, needle in where],
+            **STEP_DOWN.get(name, {}),
         }
         for name, seat, key, exact, where in items
     ]

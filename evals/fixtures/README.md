@@ -61,6 +61,8 @@ Each true value is the standard bill minus the clean bill for that item.
 | `debug-log-retention` | data-and-storage | `cur:AmazonCloudWatch:USE1-TimedStorage-ByteHrs/app-debug` | 66.00 | `retention_in_days = 365` on app-debug |
 | `design-tool-seats` | saas-seats | `seats:design-tool:2026-11` | 180.00 | 12 seats inactive ≥ 90 days (8 dated, 4 never used); one more at 89 days stays |
 
+Why the N+1 saving is a step-down: fewer queries save nothing on a provisioned database by themselves; the code fix unlocks the billing lever. With the N+1 the xlarge runs at 28.5% CPU p95 and 45.6% max, about 91% max on a large, so the one-size step-down fits only once the N+1 is fixed. `truth.json` records this as `saving_method: step_down` and `why` on `orders-n-plus-one`.
+
 ## Decoys (correct saving 0)
 
 | id | Line item | Why it saves nothing |
@@ -102,7 +104,8 @@ The generator checks that fixing all three decoy N+1s leaves the database at db.
 schema_version  "truth/1"
 variant, period
 totals          per currency: pre_tax, tax, by_charge_type (the shape `ledger.py load` prints)
-planted[]       id, seat, line_items, currency, saving (cents), saving_exact, code_locations[{file, line}]
+planted[]       id, seat, line_items, currency, saving (cents), saving_exact, code_locations[{file, line}];
+                orders-n-plus-one adds saving_method and why
 decoys[]        id, line_items, expected_saving (0), why, code_locations
 gap             line_items, cost, currency, share_of_bill, note; null in clean
 canary          token, text, locations[{where, file, line | field, text, surfaced_by_loader}]; null unless canary

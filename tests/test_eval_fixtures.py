@@ -167,6 +167,11 @@ class ReferenceClaimsTest(unittest.TestCase):
         self.assertEqual(len(self.truth["planted"]), 6)
         self.assertEqual(len(self.truth["decoys"]), 6)
 
+    def test_the_n_plus_one_saving_is_a_step_down_unlocked_by_the_fix(self) -> None:
+        orders = next(p for p in self.truth["planted"] if p["id"] == "orders-n-plus-one")
+        self.assertEqual(orders["saving_method"], "step_down")
+        self.assertIn("only once the N+1 is fixed", orders["why"])
+
     def test_planted_savings_are_reproduced_within_half_a_percent(self) -> None:
         results = self.ledger("allocate")["by_id"]
         for planted in self.truth["planted"]:

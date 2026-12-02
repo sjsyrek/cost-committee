@@ -21,7 +21,7 @@ Tiering, lifecycle rules, shorter retention, lower log levels, sampling, compres
 ## Claim shape
 
 - Metered storage or ingestion: `metered_reduction`. Units removed from a query over `usage` or `cost_lines` (*derived*) when the export breaks the line down; otherwise a `reduction_fraction` with an assumption (*estimated*), such as the share of retained days beyond the new retention.
-- Sized database or cluster: `step_down` with `target_sku` and a `headroom_query`, or `none`.
+- Sized database or cluster: `step_down` with `target_sku` and a `headroom_query` that reads the resource's CPU, memory or connections p95 from the `utilisation` table (query duration in `perf` is not headroom), or `none`.
 - One claim per billed line. Do not let two of your claims cover the same line beyond 100%: `ledger.py` keeps only the larger.
 
 ## Decoys
