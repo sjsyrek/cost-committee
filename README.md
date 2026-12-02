@@ -131,6 +131,7 @@ Set with `claude plugin configure cost-committee` (or `/plugin` → manage).
 - **One period per run.** No backtesting and no tracking of realised savings yet.
 - **List prices.** Step-down savings use a dated snapshot of public list prices, applied to your billed cost. Check it against your contract.
 - **Few pricing sources.** Prices come only from AWS, Anthropic, OpenAI, Twilio (US) and Google Maps Platform. Stripe's pricing page changes with the visitor's location, so it isn't used. Any other provider is priced only from your bill, and in estimate mode it is listed as not measurable. OpenAI's page doesn't name its currency; the snapshot records USD as an assumption.
+- **Output style shows in the preview.** The report preview in chat is written in your session, so a global output style (such as explanatory insights) can add its own text around it. The saved report follows the template.
 - **Large AWS price files.** A step-down is priced from the AWS Price List file for that service and region, downloaded into the workspace: about 300 MB for EC2 in `us-east-1`, about 20 MB for RDS. The plan card names each download and its rough size, and nothing is downloaded until you reply `go`.
 
 ## Disclaimer
@@ -153,8 +154,14 @@ The plugin's scripts are Python 3.9+ standard library only. Dev tools live in a 
 python3 -m venv .venv
 .venv/bin/pip install jsonschema ruff mypy
 .venv/bin/python -m unittest discover -s tests
-.venv/bin/ruff check . && .venv/bin/mypy scripts tests
+.venv/bin/ruff check . && .venv/bin/ruff format --check .
+.venv/bin/mypy scripts tests evals
+claude plugin validate .
 ```
+
+### Evals
+
+The eval suite is in [`evals/`](evals/README.md). The trigger cases (`01`–`03`) run in `claude plugin eval`, and `04-ledger-math` runs with no model. The full reviews (`05`, `10`, `11`, `13`, `14`) run headless through `evals/run-committee.sh` (or the case's own `run.sh`), which call `claude -p` with this repo as `--plugin-dir`. They can't run in the `claude plugin eval` sandbox, because it blocks writes to the committee's workspace outside the working directory and has no network. Each one uses your real login and settings and costs a few dollars. The committee runs take 10 to 30 minutes each and leave their workspaces under `~/.local/state/cost-committee/runs/` for you to delete.
 
 ## License
 
