@@ -40,3 +40,4 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Fixed
 
 - **Plan card's Not measurable** lists only inputs the run cannot see (a size in a file it never opens, a provider with no price source). Spend that the bill shows but no component owns is for the seats and the reconciliation; it was leaking onto the card as a finding before `go` (found by eval `01-trigger-plan-card`).
+- **A second run on the same day gets its own workspace**: the workspace and report paths were `<yyyy-mm-dd>-<slug>`, so a second run of the same project that day reused the folder, and its old claims could join the new run's `allocate`. The Comptroller now adds `-2`, `-3`, … when either path exists (found while building the tier-2 evals).
