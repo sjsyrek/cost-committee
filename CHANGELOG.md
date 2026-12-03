@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-03
+
 ### Added
 
 - **Versioned schemas** in `schemas/` (JSON Schema 2020-12), the contract between seats and `ledger.py`:
